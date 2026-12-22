@@ -5,7 +5,7 @@
  */
 import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
 import { buildProof, concatBytes, findPayments, type Block } from '@zelay/zcash';
-import { bytes, clients, hex, loadDeployment, proofArgs, type Clients, type Deployment } from './chain.ts';
+import { bytes, clients, hex, loadDeployment, proofArgs, requireKey, type Clients, type Deployment } from './chain.ts';
 import { findPeer, type Peer } from './p2p.ts';
 
 const BATCH = 20; // headers per transaction, well under BNB Chain's gas cap per transaction
@@ -113,6 +113,7 @@ export async function settleOrders(c: Clients, d: Deployment, peer: Peer): Promi
 }
 
 async function main(): Promise<void> {
+  requireKey();
   const [path, flag] = process.argv.slice(2);
   if (!path) throw new Error('usage: node src/relay.ts <deployment.json> [--once]');
   const d = loadDeployment(path);

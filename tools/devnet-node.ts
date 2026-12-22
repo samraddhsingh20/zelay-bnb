@@ -7,11 +7,15 @@
  */
 import { createServer as createTcp, type Server } from 'node:net';
 import { createServer as createHttp } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
-  HEADER_LENGTH, Reader, bytesToHex, concatBytes, parseHeader, scriptHashFromAddress,
+  HEADER_LENGTH, Reader, bytesToHex, concatBytes, parseBlock, parseHeader, parseTx, scriptHashFromAddress, sighashAll, type TxOut,
 } from '../packages/zcash/src/index.ts';
 import { NETWORKS, compactSize, frame, framer, versionPayload } from '../relayer/src/p2p.ts';
 import { Devnet, Miner, checkpoint, fillerTx, paymentTx, type Link } from './devnet.ts';
+
+const CHECKER = fileURLToPath(new URL('./devnet-miner/target/release/check-script', import.meta.url));
 
 export const DEVNET_START = 1_000; // height of the checkpoint tip
 
@@ -20,6 +24,7 @@ export class DevnetNode {
   private readonly chain: Devnet;
   private readonly miner = new Miner();
   private readonly mempool: Uint8Array[] = [];
+  private readonly spent = new Set<string>();
   private readonly servers: Server[] = [];
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -34,6 +39,33 @@ export class DevnetNode {
 
   pay(scriptHash: Uint8Array, zat: bigint, shielded = true): void {
     this.mempool.push(paymentTx(scriptHash, zat, shielded));
+  }
+
+  /** Takes a transaction that spends transparent outputs, after the Zcash script engine approves every input. */
+  accept(raw: Uint8Array): void {
+    const outputs = new Map<string, TxOut>(this.chain.blocks.flatMap((b) => parseBlock(b).txs).flatMap((t) =>
+      t.outputs.map((o, i) => [`${bytesToHex(t.txid)}:${i}`, o] as const)));
+    const r = new Reader(raw, 20);
+    const names: string[] = [];
+    const scriptSigs: Uint8Array[] = [];
+    const inputs = Array.from({ length: r.compact() }, () => {
+      const prevout = r.bytes(36);
+      const name = `${bytesToHex(prevout.subarray(0, 32))}:${new Reader(prevout, 32).u32()}`;
+      const spent = outputs.get(name);
+      if (!spent || this.spent.has(name)) throw new Error(`missing or spent output ${name}`);
+      names.push(name);
+      scriptSigs.push(r.bytes(r.compact()));
+      return { prevout, sequence: r.bytes(4), value: spent.value, script: spent.script };
+    });
+    const tx = parseTx(raw);
+    const { txHeader: header, outputs: outs, rest } = tx.digests!;
+    if (inputs.reduce((s, i) => s + i.value, 0n) < tx.outputs.reduce((s, o) => s + o.value, 0n)) throw new Error('spends too much');
+    const lines = inputs.map((i, n) =>
+      [scriptSigs[n]!, i.script, sighashAll({ header, inputs, outputs: outs, rest }, n)].map(bytesToHex).join(' '));
+    const check = spawnSync(CHECKER, { input: lines.join('\n') + '\n', encoding: 'utf8' });
+    if (check.status !== 0) throw new Error(`script rejected: ${check.stdout}${check.stderr}`);
+    names.forEach((n) => this.spent.add(n));
+    this.mempool.push(raw);
   }
 
   /** Mines blocks one after another, even when callers overlap. */
@@ -73,6 +105,8 @@ export class DevnetNode {
             const block = this.chain.blocks.find((b) => bytesToHex(parseHeader(b.slice(0, HEADER_LENGTH)).hash) === want);
             if (block) send('block', block);
           }
+        } else if (command === 'tx') {
+          this.accept(payload.slice());
         }
       });
       socket.on('data', (d) => {

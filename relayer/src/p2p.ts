@@ -153,6 +153,11 @@ export class Peer {
     return parseBlock(await reply);
   }
 
+  /** Offers a transaction to the network. Nodes answer nothing, so watch the next blocks for it. */
+  sendTransaction(raw: Uint8Array): void {
+    this.send('tx', raw);
+  }
+
   close(): void {
     this.socket.destroy();
   }

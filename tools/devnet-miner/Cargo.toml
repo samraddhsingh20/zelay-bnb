@@ -2,9 +2,12 @@
 name = "devnet-miner"
 version = "0.1.0"
 edition = "2021"
+default-run = "devnet-miner"
 
-# Mines real Equihash(200,9) blocks at the lowest difficulty, for tests and the local demo.
+# Mines real Equihash(200,9) blocks at the lowest difficulty and runs the Zcash script engine, for tests and
+# the local demo.
 [dependencies]
 equihash = { version = "0.3.1", features = ["solver"] }
 hex = "0.4"
 sha2 = "0.10"
+zcash_script = "0.7.1"

@@ -6,19 +6,21 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { parseEther, type Hex } from 'viem';
+import { parseEther } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
-import { bytesToHex, redeemScript, scriptHashOf } from '@zelay/zcash';
+import { bytesToHex, collect, keyHashOf, newKey, redeemScript, scriptHashOf } from '@zelay/zcash';
 import { DEVNET } from '../../tools/devnet.ts';
 import { DEVNET_START, DevnetNode } from '../../tools/devnet-node.ts';
-import { bytes, clients, type Clients, type Deployment } from '../src/chain.ts';
+import { bytes, clients, hex, type Clients, type Deployment } from '../src/chain.ts';
+import { collectCoins, findCoins } from '../src/collect.ts';
 import { deployContracts } from '../src/deploy.ts';
 import { Peer } from '../src/p2p.ts';
 import { settleOrders, syncHeaders } from '../src/relay.ts';
 
 const ANVIL_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'; // public test key
-const KEY_HASH: Hex = '0x00112233445566778899aabbccddeeff00112233';
+const SELLER = newKey();
+const KEY_HASH = hex(keyHashOf(SELLER));
 const PORT = 8547;
 
 let anvil: ChildProcess;
@@ -84,4 +86,29 @@ test('the relayer catches up over many headers', async () => {
   await node.mine(25);
   assert.equal(await syncHeaders(c, d, peer), 25);
   assert.equal(await tipHeight(), 1029n);
+});
+
+test('the seller collects the ZEC, and nobody else can', async () => {
+  assert.equal((await findCoins(c, d, keyHashOf(newKey()))).length, 0);
+  const coins = await findCoins(c, d, keyHashOf(SELLER));
+  assert.deepEqual(coins.map((x) => x.value), [50_000_000n]);
+
+  // A thief who edits the script to name their own key no longer matches the paid address.
+  const thief = newKey();
+  const script = coins[0]!.redeemScript.slice();
+  script.set(keyHashOf(thief), 37);
+  const branch = 0x77190ad9;
+  const stolen = collect([{ ...coins[0]!, redeemScript: script }], thief, keyHashOf(thief), branch).raw;
+  assert.throws(() => node.accept(stolen), /script rejected|missing/);
+  const bent = collect(coins, SELLER, keyHashOf(SELLER), branch).raw.slice();
+  bent[70] = bent[70]! ^ 1; // inside the signature
+  assert.throws(() => node.accept(bent), /script rejected/);
+
+  const done = collectCoins(c, d, peer, coins, SELLER, keyHashOf(SELLER), 20_000);
+  const mining = (async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r, 700)); await node.mine(1); } })();
+  const { txid, sent, fee } = await done;
+  await mining;
+  assert.equal(sent + fee, 50_000_000n);
+  assert.throws(() => node.accept(collect(coins, SELLER, keyHashOf(SELLER), branch).raw), /spent/);
+  assert.equal(txid.length, 32);
 });

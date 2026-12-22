@@ -6,3 +6,4 @@ contracts/broadcast/
 web/dist/
 .env
 *.key
+web/public/deployment.json

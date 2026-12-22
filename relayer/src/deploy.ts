@@ -12,7 +12,7 @@ import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
 import headerChainCode from '@zelay/contracts/ZcashHeaderChain.bytecode.json' with { type: 'json' };
 import marketCode from '@zelay/contracts/ZelayMarket.bytecode.json' with { type: 'json' };
 import { hexToBytes, toDisplay, type BlockHeader } from '@zelay/zcash';
-import { clients, hex, type Clients, type Deployment } from './chain.ts';
+import { clients, hex, requireKey, type Clients, type Deployment } from './chain.ts';
 import { findPeer, type NetName } from './p2p.ts';
 
 export interface Params { powLimit: bigint; window: number; spacing: number; minDifficultyGap: number }
@@ -51,6 +51,7 @@ export async function deployContracts(
 }
 
 async function main(): Promise<void> {
+  requireKey();
   const [chainId, net, out] = process.argv.slice(2);
   if (!chainId || (net !== 'mainnet' && net !== 'testnet') || !out) {
     throw new Error('usage: node src/deploy.ts <bnbChainId> <mainnet|testnet> <output.json>');

@@ -1,5 +1,5 @@
 import { createPublicClient, createWalletClient, defineChain, http, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { bsc, bscTestnet } from 'viem/chains';
 import { readFileSync } from 'node:fs';
 import { bytesToHex, hexToBytes, type PaymentProof } from '@zelay/zcash';
@@ -18,17 +18,17 @@ const local = defineChain({
   rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
 });
 
-export function env(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`set ${name}`);
-  return v;
+/** Commands that send transactions call this first, for a clear message. */
+export function requireKey(): void {
+  if (!process.env.RELAYER_PRIVATE_KEY) throw new Error('set RELAYER_PRIVATE_KEY');
 }
 
 export function clients(chainId: number) {
   const chain = [bscTestnet, bsc, local].find((c) => c.id === chainId);
   if (!chain) throw new Error(`unsupported chain ${chainId}`);
   const transport = http(process.env.BNB_RPC_URL);
-  const account = privateKeyToAccount(env('RELAYER_PRIVATE_KEY') as Hex);
+  // Commands that only read, such as `collect`, run without a key of their own.
+  const account = privateKeyToAccount((process.env.RELAYER_PRIVATE_KEY as Hex) ?? generatePrivateKey());
   return {
     account,
     pub: createPublicClient({ chain, transport }),

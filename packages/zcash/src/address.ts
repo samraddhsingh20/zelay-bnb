@@ -11,7 +11,7 @@ const PREFIX = {
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
-function base58check(payload: Uint8Array): string {
+export function base58check(payload: Uint8Array): string {
   const full = concatBytes(payload, dsha(payload).subarray(0, 4));
   let n = full.reduce((a, b) => (a << 8n) | BigInt(b), 0n);
   let s = '';
@@ -19,16 +19,20 @@ function base58check(payload: Uint8Array): string {
   return s; // Zcash prefixes never start with a zero byte
 }
 
-function unbase58check(s: string): Uint8Array {
+export function unbase58(s: string, length: number): Uint8Array {
   let n = 0n;
   for (const c of s) {
     const d = ALPHABET.indexOf(c);
     if (d < 0) throw new Error('not a base58 address');
     n = n * 58n + BigInt(d);
   }
-  const hex = n.toString(16).padStart(52, '0');
-  if (hex.length !== 52) throw new Error('wrong address length');
-  const full = hexToBytes(hex);
+  const hex = n.toString(16).padStart(length * 2, '0');
+  if (hex.length !== length * 2) throw new Error('wrong address length');
+  return hexToBytes(hex);
+}
+
+function unbase58check(s: string): Uint8Array {
+  const full = unbase58(s, 26);
   const payload = full.slice(0, 22);
   if (dsha(payload).subarray(0, 4).some((b, i) => b !== full[22 + i])) throw new Error('address checksum mismatch');
   return payload;

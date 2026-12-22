@@ -1,0 +1,200 @@
+import {
+  createPublicClient, createWalletClient, custom, defineChain, formatUnits, http, zeroAddress,
+  type Address, type Hex, type PublicClient,
+} from 'viem';
+import { bsc, bscTestnet } from 'viem/chains';
+import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
+import { bytesToHex, hexToBytes, p2shAddress, redeemScript, scriptHashOf, toDisplay, type ZcashNetwork } from '@zelay/zcash';
+
+export interface Deployment {
+  bnbChainId: number;
+  zcashNetwork: 'mainnet' | 'testnet' | 'devnet';
+  headerChain: Address;
+  market: Address;
+  deployBlock: number;
+  rpcUrl?: string;
+  devnetApi?: string; // local demo only: the pretend wallet
+}
+
+const local = defineChain({
+  id: 31337, name: 'Local test chain', nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+  rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
+});
+const CHAINS = [bscTestnet, bsc, local];
+
+export const ZAT = 100_000_000n;
+export const PAY_WINDOW = 7_200;
+
+export interface Offer {
+  id: bigint; seller: Address; token: Address; zecKeyHash: Hex; available: bigint; price: bigint;
+  minZat: bigint; maxZat: bigint; confirmations: number; bond: bigint; closed: boolean;
+  symbol: string; decimals: number;
+}
+export interface Order {
+  id: bigint; offerId: bigint; recipient: Address; payer: Address; amount: bigint; paidOut: bigint; tip: bigint;
+  zat: bigint; paidZat: bigint; payBy: number; status: number; scriptHash: Hex;
+}
+
+const erc20 = [
+  { type: 'function', name: 'symbol', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
+  { type: 'function', name: 'decimals', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] },
+  { type: 'function', name: 'allowance', stateMutability: 'view', inputs: [{ type: 'address' }, { type: 'address' }], outputs: [{ type: 'uint256' }] },
+  { type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [] },
+] as const;
+
+interface Eip1193 { request(a: { method: string; params?: unknown }): Promise<unknown> }
+declare global { interface Window { ethereum?: Eip1193 } }
+
+export class Zelay {
+  readonly d: Deployment;
+  readonly pub: PublicClient;
+  readonly chain;
+  readonly explorer?: string;
+  readonly bnb: string;
+  /** Zcash addresses use the testnet format on devnet too. */
+  readonly zcash: ZcashNetwork;
+  private readonly tokens = new Map<Address, Promise<{ symbol: string; decimals: number }>>();
+
+  constructor(d: Deployment) {
+    this.d = d;
+    this.chain = CHAINS.find((c) => c.id === d.bnbChainId)!;
+    this.pub = createPublicClient({ chain: this.chain, transport: http(d.rpcUrl), batch: { multicall: false } }) as PublicClient;
+    this.explorer = this.chain.blockExplorers?.default.url;
+    this.bnb = d.bnbChainId === 56 ? 'BNB' : 'tBNB';
+    this.zcash = d.zcashNetwork === 'mainnet' ? 'mainnet' : 'testnet';
+  }
+
+  private market = <const T extends string>(functionName: T, args: readonly unknown[] = []) =>
+    this.pub.readContract({ address: this.d.market, abi: zelayMarketAbi, functionName, args } as never) as Promise<unknown>;
+  private light = (functionName: string, args: readonly unknown[] = []) =>
+    this.pub.readContract({ address: this.d.headerChain, abi: zcashHeaderChainAbi, functionName, args } as never) as Promise<unknown>;
+
+  token(address: Address): Promise<{ symbol: string; decimals: number }> {
+    if (address === zeroAddress) return Promise.resolve({ symbol: this.bnb, decimals: 18 });
+    let t = this.tokens.get(address);
+    if (!t) {
+      t = Promise.all([
+        this.pub.readContract({ address, abi: erc20, functionName: 'symbol' }),
+        this.pub.readContract({ address, abi: erc20, functionName: 'decimals' }),
+      ]).then(([symbol, decimals]) => ({ symbol, decimals }));
+      this.tokens.set(address, t);
+    }
+    return t;
+  }
+
+  async offer(id: bigint): Promise<Offer> {
+    const o = (await this.market('offers', [id])) as Omit<Offer, 'id' | 'symbol' | 'decimals'>;
+    return { ...o, id, ...(await this.token(o.token)) };
+  }
+  async offers(): Promise<Offer[]> {
+    const n = Number(await this.market('offerCount'));
+    return Promise.all(Array.from({ length: Math.min(n, 50) }, (_, i) => this.offer(BigInt(n - 1 - i))));
+  }
+  async order(id: bigint): Promise<Order> {
+    return { ...((await this.market('orders', [id])) as Omit<Order, 'id'>), id };
+  }
+  async orders(max = 50): Promise<Order[]> {
+    const n = Number(await this.market('orderCount'));
+    return Promise.all(Array.from({ length: Math.min(n, max) }, (_, i) => this.order(BigInt(n - 1 - i))));
+  }
+
+  /** The order's Zcash address, rebuilt here. Throws if the contract or the RPC node says otherwise. */
+  addressFor(o: Order, f: Offer): string {
+    const hash = scriptHashOf(redeemScript({
+      chainId: BigInt(this.d.bnbChainId), market: this.d.market, orderId: o.id, recipient: o.recipient,
+      zecKeyHash: hexToBytes(f.zecKeyHash.slice(2)),
+    }));
+    if (`0x${bytesToHex(hash)}` !== o.scriptHash) throw new Error('The payment address does not match this order. Do not pay it.');
+    return p2shAddress(hash, this.zcash);
+  }
+
+  async tip(): Promise<{ height: number; time: number; hash: string }> {
+    const hash = (await this.light('tip')) as Hex;
+    const [, height, time] = (await this.light('headers', [hash])) as [bigint, number, number, number];
+    return { height, time, hash: toDisplay(hexToBytes(hash.slice(2))) };
+  }
+  checkProofOfWork(header: Hex): Promise<boolean> {
+    return this.light('checkProofOfWork', [header]) as Promise<boolean>;
+  }
+  gasForProofOfWork(header: Hex): Promise<bigint> {
+    return this.pub.estimateContractGas({
+      address: this.d.headerChain, abi: zcashHeaderChainAbi, functionName: 'checkProofOfWork', args: [header], account: zeroAddress,
+    } as never);
+  }
+
+  async connect(): Promise<Address> {
+    const eth = window.ethereum;
+    if (!eth) throw new Error('No BNB Chain wallet found in this browser. Install MetaMask, Rabby or Trust Wallet.');
+    const w = createWalletClient({ chain: this.chain, transport: custom(eth) });
+    const [account] = await w.requestAddresses();
+    if ((await w.getChainId()) !== this.chain.id) {
+      try {
+        await w.switchChain({ id: this.chain.id });
+      } catch {
+        await w.addChain({ chain: this.chain });
+      }
+    }
+    return account!;
+  }
+
+  private async write(account: Address, address: Address, abi: readonly unknown[], functionName: string, args: unknown[], value = 0n) {
+    const { request, result } = await this.pub.simulateContract({ account, address, abi, functionName, args, value } as never);
+    const w = createWalletClient({ account, chain: this.chain, transport: custom(window.ethereum!) });
+    const hash = await w.writeContract(request as never);
+    const receipt = await this.pub.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success') throw new Error('The transaction failed on BNB Chain.');
+    return { hash, result: result as unknown, receipt };
+  }
+
+  async reserve(account: Address, f: Offer, zat: bigint, recipient: Address): Promise<bigint> {
+    const { receipt } = await this.write(account, this.d.market, zelayMarketAbi, 'reserve', [f.id, zat, recipient, 0n], f.bond);
+    // The id comes from the event: another reservation may have landed between simulation and inclusion.
+    const log = receipt.logs.find((l) => l.address.toLowerCase() === this.d.market.toLowerCase());
+    return BigInt(log!.topics[1]!);
+  }
+  async createOffer(account: Address, o: {
+    token: Address; amount: bigint; zecKeyHash: Hex; price: bigint; minZat: bigint; maxZat: bigint; confirmations: number; bond: bigint;
+  }): Promise<void> {
+    const native = o.token === zeroAddress;
+    if (!native) {
+      const allowed = await this.pub.readContract({ address: o.token, abi: erc20, functionName: 'allowance', args: [account, this.d.market] });
+      if (allowed < o.amount) await this.write(account, o.token, erc20, 'approve', [this.d.market, o.amount]);
+    }
+    await this.write(
+      account, this.d.market, zelayMarketAbi, 'createOffer',
+      [o.token, native ? 0n : o.amount, o.zecKeyHash, o.price, o.minZat, o.maxZat, o.confirmations, o.bond], native ? o.amount : 0n,
+    );
+  }
+  async closeOffer(account: Address, id: bigint): Promise<void> {
+    await this.write(account, this.d.market, zelayMarketAbi, 'closeOffer', [id]);
+  }
+}
+
+export const quote = (f: Offer, zat: bigint): bigint => (f.price * zat) / ZAT;
+
+/** Best price first among offers that can fill the amount. */
+export const bestOffer = (offers: Offer[], zat: bigint, symbol?: string): Offer | undefined =>
+  offers
+    .filter((f) => !f.closed && zat >= f.minZat && zat <= f.maxZat && quote(f, zat) <= f.available && (!symbol || f.symbol === symbol))
+    .sort((a, b) => (a.price < b.price ? 1 : a.price > b.price ? -1 : 0))[0];
+
+/** At most six significant decimals, never rounded up. */
+export function show(v: bigint, decimals: number, max = 6): string {
+  const [int, frac = ''] = formatUnits(v, decimals).split('.');
+  const cut = frac.slice(0, max).replace(/0+$/, '');
+  return cut ? `${int}.${cut}` : int!;
+}
+
+export function message(e: unknown): string {
+  const x = e as { shortMessage?: string; message?: string; code?: number; walk?: (f: (e: unknown) => boolean) => { data?: { errorName?: string } } | null };
+  const name = x.walk?.((c) => typeof c === 'object' && c !== null && 'data' in c)?.data?.errorName;
+  const known: Record<string, string> = {
+    NotEnoughLiquidity: 'Someone reserved this first. Try a smaller amount.',
+    OfferIsClosed: 'The seller has closed this offer.',
+    OutOfRange: 'This amount is outside the seller’s limits.',
+    WrongBond: 'The deposit changed. Reload the page and try again.',
+  };
+  if (name && known[name]) return known[name];
+  if (/User rejected|denied/i.test(x.shortMessage ?? x.message ?? '')) return 'You declined the request in your wallet.';
+  return (x.shortMessage ?? x.message ?? String(e)).split('\n')[0]!;
+}
