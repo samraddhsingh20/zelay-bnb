@@ -45,7 +45,7 @@ Transaction versions 5, 6 and 7 work, so Zelay covers both NU7 and NU8.
 | Recipient's BNB address | Not visible until someone matches the order | Public |
 | Who reserved the order | Not visible | Public, so reserve from a separate address |
 
-The contract records whether a payment had transparent inputs, and the app shows it. Amount and time are public
+The contract records whether a payment had transparent inputs. Amount and time are public
 on both sides. Zelay unlinks the BNB recipient from your Zcash history, not from the trade itself.
 
 ## What you trust
@@ -134,7 +134,7 @@ Not deployed yet.
 | `contracts/` | Light client, transaction proofs and market in Solidity |
 | `packages/zcash/` | Zcash blocks, transactions, addresses and proofs in TypeScript |
 | `relayer/` | Zcash network client, relayer, deployment and the seller's collection command |
-| `web/` | The app, with [NoirWallet](https://github.com/rhea-finance/zcash-wallet-adapter) support |
+| `web/` | The app, with [NoirWallet](https://github.com/NoirWallet/zcash-wallet-adapter) support |
 | `tools/` | Local Zcash network, demo and fixtures |
 
 ## Credits
