@@ -1,0 +1,44 @@
+# Deploys to BNB testnet, or runs the relayer there for a while. Needs a repository secret named
+# RELAYER_PRIVATE_KEY: a throwaway key that holds only test BNB.
+name: Testnet
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [deploy, relay]
+        required: true
+      minutes:
+        description: How long to relay
+        default: '60'
+permissions:
+  contents: write
+concurrency: testnet
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      RELAYER_PRIVATE_KEY: ${{ secrets.RELAYER_PRIVATE_KEY }}
+      BNB_RPC_URL: https://bsc-testnet-rpc.publicnode.com
+      MINUTES: ${{ inputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Deploy
+        if: inputs.action == 'deploy'
+        run: |
+          node relayer/src/deploy.ts 97 testnet deployments/testnet.json
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add deployments/testnet.json
+          git commit -m "Deploy to testnet"
+          git push
+      - name: Relay
+        if: inputs.action == 'relay'
+        run: |
+          status=0
+          timeout "${MINUTES}m" node relayer/src/relay.ts deployments/testnet.json || status=$?
+          [ "$status" -eq 124 ] # 124 means the time was up

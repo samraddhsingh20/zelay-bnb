@@ -3,7 +3,7 @@
  * settings. Run it, then `npm run dev -w @zelay/web`. Needs `anvil` and a built tools/devnet-miner.
  */
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseEther, zeroAddress } from 'viem';
 import { zelayMarketAbi } from '@zelay/contracts';
 import { clients } from '../relayer/src/chain.ts';
@@ -31,6 +31,7 @@ const { request } = await c.pub.simulateContract({
   args: [zeroAddress, 0n, '0x00112233445566778899aabbccddeeff00112233', parseEther('0.52'), 1_000_000n, 500_000_000n, 3, parseEther('0.001')],
 });
 await c.pub.waitForTransactionReceipt({ hash: await c.wallet.writeContract(request) });
+mkdirSync(new URL('../web/public', import.meta.url), { recursive: true });
 writeFileSync(
   new URL('../web/public/deployment.json', import.meta.url),
   JSON.stringify({ ...d, rpcUrl: process.env.BNB_RPC_URL, devnetApi: `http://127.0.0.1:${API}` }, null, 2) + '\n',

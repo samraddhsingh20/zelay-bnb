@@ -6,7 +6,7 @@ import { OrderPage, Orders } from './Order.tsx';
 import { Sell } from './Sell.tsx';
 import { Check } from './Check.tsx';
 
-const TABS = [['pay', 'Pay'], ['orders', 'Payments'], ['sell', 'Sell BNB for ZEC'], ['check', 'Check a block']] as const;
+const TABS = [['pay', 'Pay'], ['orders', 'Payments'], ['sell', 'Sell for ZEC'], ['check', 'Check a block']] as const;
 
 export interface Ctx {
   z: Zelay;

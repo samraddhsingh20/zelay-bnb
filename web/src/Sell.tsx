@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { isAddress, parseUnits, zeroAddress, type Address } from 'viem';
 import { bytesToHex, keyHashFromAddress } from '@zelay/zcash';
 import { message, show } from './chain.ts';
@@ -73,7 +73,7 @@ export function Sell({ ctx }: { ctx: Ctx }) {
         </ul>
       </div>
       <form className="ticket plain" onSubmit={create}>
-        <Field name="zec" label={`Your Zcash address (${ctx.z.zcash === 'mainnet' ? 't1' : 'tm'}…)`} hint="Keep its private key. You need it to collect the ZEC." mono />
+        <Field name="zec" label={`Your Zcash address (${ctx.z.zcash === 'mainnet' ? 't1' : 'tm'}…)`} hint={<>Make it with <code>node relayer/src/collect.ts key {ctx.z.zcash} my.key</code>. Ordinary wallets cannot collect from order addresses.</>} mono />
         <Field name="token" label="Token contract" hint={`Leave empty to sell ${bnb}.`} mono optional />
         <Field name="amount" label="Amount to sell" value="0.1" />
         <Field name="price" label="Price for 1 ZEC" value="0.5" hint={`In ${bnb} or your token.`} />
@@ -91,7 +91,7 @@ export function Sell({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function Field(p: { name: string; label: string; value?: string; hint?: string; mono?: boolean; optional?: boolean }) {
+function Field(p: { name: string; label: string; value?: string; hint?: ReactNode; mono?: boolean; optional?: boolean }) {
   return (
     <div className={p.mono ? 'full' : 'half'}>
       <label htmlFor={p.name}>{p.label}</label>

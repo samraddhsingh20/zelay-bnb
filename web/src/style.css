@@ -93,7 +93,10 @@ tbody th { font-weight: 500; }
 .hexes em { color: var(--soft); font-style: normal; font-family: 'Hanken Grotesk Variable', sans-serif; }
 footer p { font-size: 0.95rem; margin: 0 0 4px; }
 
-@media (max-width: 860px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .top nav { order: 3; width: 100%; flex-wrap: nowrap; gap: 18px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .top .logo { margin-right: auto; }
+  .top { row-gap: 4px; } .hero { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) {
   .ticket > div { padding: 16px 18px; }
   .payrow, .hexes > div { grid-template-columns: 1fr; }
