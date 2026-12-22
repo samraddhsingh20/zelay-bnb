@@ -1,0 +1,12 @@
+{
+  "name": "@zelay/relayer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "relay": "node src/relay.ts",
+    "deploy": "node src/deploy.ts",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": { "@zelay/zcash": "*", "@zelay/contracts": "*", "viem": "^2.40.0" }
+}

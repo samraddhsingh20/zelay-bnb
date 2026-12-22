@@ -1,0 +1,13 @@
+{
+  "name": "zelay",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": ["packages/zcash", "packages/contracts", "relayer", "web"],
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "npm test -w packages/zcash && npm test -w relayer",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck -w web"
+  },
+  "devDependencies": { "typescript": "^5.9.0", "@types/node": "^22.0.0" }
+}
