@@ -2,7 +2,7 @@
  * Deploys the light client and the market.
  *   node src/deploy.ts <bnbChainId> <zcashNetwork> <output.json>
  * The starting point is a Zcash block about 40 blocks deep. It is read from a public peer by
- * following headers from a checkpoint that ships with the Zebra node, then written to the output file so
+ * following headers from a known block, then written to the output file so
  * that anyone can compare it with a block explorer.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,9 +11,10 @@ import { type Hex } from 'viem';
 import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
 import headerChainCode from '@zelay/contracts/ZcashHeaderChain.bytecode.json' with { type: 'json' };
 import marketCode from '@zelay/contracts/ZelayMarket.bytecode.json' with { type: 'json' };
-import { hexToBytes, toDisplay, type BlockHeader } from '@zelay/zcash';
+import { toDisplay } from '@zelay/zcash';
 import { clients, hex, requireKey, type Clients, type Deployment } from './chain.ts';
-import { findPeer, type NetName } from './p2p.ts';
+import { followHeaders } from './follow.ts';
+import { type NetName } from './p2p.ts';
 
 export interface Params { powLimit: bigint; window: number; spacing: number; minDifficultyGap: number }
 
@@ -25,10 +26,10 @@ export const PARAMS: Record<'mainnet' | 'testnet', Params> = {
 const NU7 = { mainnet: 3_543_405, testnet: 4_465_026 };
 const DEPTH = 40; // blocks between the starting point and the current tip
 
-/** From zebra-chain/src/parameters/checkpoint/*.txt */
+/** Recent blocks, reached by following headers from the checkpoints in zebra-chain/src/parameters/checkpoint. */
 export const ANCHOR = {
-  mainnet: { height: 3_666_187, hash: '000000000020670243202d119d7265f36ee5f1d2ae07c08aefb47e7b705502a6' },
-  testnet: { height: 4_734_528, hash: '000015bd971ed9a7ebec47531dd6ebfa8593f582b81a8d1b2e0fa08d3ebdcdad' },
+  mainnet: { height: 3_707_779, hash: '0000000000ff372eca9f1f4368039857c14058b60acbd455fb19239d45c0eef7' },
+  testnet: { height: 4_777_057, hash: '000004d29cae21ec288bca6d58d10382612c42a911631cacce9055832f41d32b' },
 };
 
 export async function deployContracts(
@@ -52,24 +53,10 @@ export async function deployContracts(
 
 /** Follows headers from the anchor and deploys with a starting point about DEPTH blocks behind the tip. */
 export async function deployLive(c: Clients, net: 'mainnet' | 'testnet', out: string): Promise<Deployment> {
-  const peer = await findPeer(net);
   const p = PARAMS[net];
   const span = p.window + 11;
-  let height = ANCHOR[net].height;
-  let from = hexToBytes(ANCHOR[net].hash).reverse();
-  let recent: BlockHeader[] = [];
-  console.log(`following headers from ${height} to about ${peer.startHeight}`);
-  for (;;) {
-    const next = await peer.headers([from]);
-    if (next.length === 0) break;
-    for (const h of next) {
-      if (hex(h.prev) !== hex(from)) throw new Error('peer sent headers out of order');
-      from = h.hash;
-    }
-    height += next.length;
-    recent = [...recent, ...next].slice(-(span + DEPTH));
-  }
-  peer.close();
+  console.log(`following headers from ${ANCHOR[net].height}`);
+  const { height, headers: recent } = await followHeaders(net, ANCHOR[net], span + DEPTH);
   const last = recent.slice(0, span);
   const start = height - recent.length + span;
   if (last.length < span || start - span + 1 < NU7[net]) throw new Error('not enough headers after NU7');

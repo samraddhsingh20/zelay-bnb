@@ -119,12 +119,13 @@ node relayer/src/collect.ts deployments/testnet.json my.key <your Zcash address>
 ## Tests
 
 ```sh
-(cd contracts && forge test)      # 40 tests
-npm test                          # 13 tests, including the whole flow on local chains
+(cd contracts && forge test)      # 42 tests
+npm test                          # 15 tests, including the whole flow on local chains
 npm run typecheck
 ```
 
-They cover 89 real Zcash headers, the official test vectors for v5, v6 and v7 transaction ids and for ZIP 244
+The light client follows 60 consecutive blocks from December 2026 on both Zcash networks, with the settings used in
+deployment, and checks proofs of real transactions in them. Other tests cover 89 older headers, the official test vectors for v5, v6 and v7 transaction ids and for ZIP 244
 signatures, 60 random difficulty histories checked against a second implementation, reorganizations, forged
 proofs, and tampered headers. The seller's transactions are checked with the Zcash Foundation's script engine.
 One test takes thousands of random steps as sellers, buyers and relayers, and checks after each one that the
