@@ -7,5 +7,11 @@
   "checkpoint": {
     "height": 4777310,
     "hash": "0000756f5eaeed093e26354f903cd17b6a9e9fb7cbd48170910664a71fd48160"
+  },
+  "receipts": {
+    "0": {
+      "zcash": "29c8472ab770e6a5f77caaae9380c971999c402607f6c16084fc5dbbd7d2e58b",
+      "bnb": "0x3f6b4cac83ccb2bc434a2c045a5cb2de82d9126fb5c9e130b105b3b63c0bd6d7"
+    }
   }
 }

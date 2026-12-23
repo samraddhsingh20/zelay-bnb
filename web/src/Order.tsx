@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { PAY_WINDOW, message, show, type Offer, type Order } from './chain.ts';
+import { PAY_WINDOW, message, show, type Offer, type Order, type Receipt } from './chain.ts';
 import { payWithNoir } from './noir.ts';
 import { Problem, usePoll, type Ctx } from './App.tsx';
 
 const now = () => Math.floor(Date.now() / 1000);
-const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const clock = (t: number) => {
+  const d = new Date(t * 1000);
+  const day = d.toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' } as const;
+  return d.toLocaleString([], { ...day, hour: 'numeric', minute: '2-digit' });
+};
 
 function state(o: Order): { label: string; done: boolean } {
   if (o.status === 3) return { label: 'Paid', done: true };
@@ -51,6 +55,8 @@ export function OrderPage({ ctx, id }: { ctx: Ctx; id: bigint }) {
   return <Ticket ctx={ctx} {...data} />;
 }
 
+const Tx = ({ base, id }: { base?: string; id: string }) => (base ? <a href={`${base}/${id}`}>{id}</a> : <>{id}</>);
+
 function Ticket({ ctx, o, f, address }: { ctx: Ctx; o: Order; f: Offer; address: string }) {
   const key = `zelay:${ctx.z.d.market}:${o.id}`;
   const [sent, setSent] = useState(() => localStorage.getItem(key) ?? '');
@@ -63,6 +69,10 @@ function Ticket({ ctx, o, f, address }: { ctx: Ctx; o: Order; f: Offer; address:
   const uri = `zcash:${address}?amount=${amount}`;
   const payable = o.status === 1 && now() <= o.payBy;
   const paid = o.status === 3;
+  const [receipt, setReceipt] = useState<Receipt>();
+  useEffect(() => {
+    if (paid) void ctx.z.receipt(o.id).then(setReceipt, () => {}); // the page is complete without it
+  }, [ctx.z, o.id, paid]);
 
   useEffect(() => {
     void QRCode.toString(uri, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#1b1503', light: '#0000' } }).then(setQr);
@@ -121,6 +131,18 @@ function Ticket({ ctx, o, f, address }: { ctx: Ctx; o: Order; f: Offer; address:
           <span className="label">Recipient on BNB Chain</span>
           <p className="mono long">{ctx.z.explorer ? <a href={`${ctx.z.explorer}/address/${o.recipient}`}>{o.recipient}</a> : o.recipient}</p>
         </div>
+        {receipt && (
+          <div className="full">
+            <span className="label">Zcash payment</span>
+            <p className="mono long"><Tx base={ctx.z.zcashExplorer && `${ctx.z.zcashExplorer}/transactions`} id={receipt.zcash} /></p>
+          </div>
+        )}
+        {receipt && (
+          <div className="full">
+            <span className="label">BNB Chain payment</span>
+            <p className="mono long"><Tx base={ctx.z.explorer && `${ctx.z.explorer}/tx`} id={receipt.bnb} /></p>
+          </div>
+        )}
         {payable && (
           <div className="full payrow">
             <div className="qr" role="img" aria-label="QR code with the address and amount" dangerouslySetInnerHTML={{ __html: qr }} />

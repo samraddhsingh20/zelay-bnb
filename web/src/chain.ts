@@ -6,6 +6,9 @@ import { bsc, bscTestnet } from 'viem/chains';
 import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
 import { bytesToHex, hexToBytes, p2shAddress, redeemScript, scriptHashOf, toDisplay, type ZcashNetwork } from '@zelay/zcash';
 
+/** The two transactions of a finished payment. */
+export interface Receipt { zcash: string; bnb: Hex }
+
 export interface Deployment {
   bnbChainId: number;
   zcashNetwork: 'mainnet' | 'testnet' | 'devnet';
@@ -13,6 +16,7 @@ export interface Deployment {
   market: Address;
   deployBlock: number;
   rpcUrl?: string;
+  receipts?: Record<string, Receipt>; // by order id, for payments too old to look up in the logs
   devnetApi?: string; // local demo only: the pretend wallet
 }
 
@@ -50,6 +54,7 @@ export class Zelay {
   readonly pub: PublicClient;
   readonly chain;
   readonly explorer?: string;
+  readonly zcashExplorer?: string;
   readonly bnb: string;
   /** Zcash addresses use the testnet format on devnet too. */
   readonly zcash: ZcashNetwork;
@@ -60,6 +65,7 @@ export class Zelay {
     this.chain = CHAINS.find((c) => c.id === d.bnbChainId)!;
     this.pub = createPublicClient({ chain: this.chain, transport: http(d.rpcUrl), batch: { multicall: false } }) as PublicClient;
     this.explorer = this.chain.blockExplorers?.default.url;
+    this.zcashExplorer = d.zcashNetwork === 'testnet' ? 'https://explorer.testnet.zec.rocks' : undefined;
     this.bnb = d.bnbChainId === 56 ? 'BNB' : 'tBNB';
     this.zcash = d.zcashNetwork === 'mainnet' ? 'mainnet' : 'testnet';
   }
@@ -106,6 +112,18 @@ export class Zelay {
     }));
     if (`0x${bytesToHex(hash)}` !== o.scriptHash) throw new Error('The payment address does not match this order. Do not pay it.');
     return p2shAddress(hash, this.zcash);
+  }
+
+  /** Where to see a finished payment. Public nodes only search a few thousand blocks, so older ones may be missing. */
+  async receipt(id: bigint): Promise<Receipt | undefined> {
+    const known = this.d.receipts?.[String(id)];
+    if (known) return known;
+    const head = await this.pub.getBlockNumber();
+    const [log] = await this.pub.getContractEvents({
+      address: this.d.market, abi: zelayMarketAbi, eventName: 'OrderPaid', args: { orderId: id }, strict: true,
+      fromBlock: head > 4_900n ? head - 4_900n : 0n, toBlock: head,
+    });
+    return log && { zcash: toDisplay(hexToBytes(log.args.zcashTxid.slice(2))), bnb: log.transactionHash };
   }
 
   async tip(): Promise<{ height: number; time: number; hash: string }> {
