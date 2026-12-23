@@ -145,10 +145,10 @@ The whole run took under five minutes, including deployment. We ran both sides w
 | Market | [`0xe84907482f0736d8bd776bfc7937ee2c689af616`](https://testnet.bscscan.com/address/0xe84907482f0736d8bd776bfc7937ee2c689af616) |
 | Seller locks BNB | [transaction](https://testnet.bscscan.com/tx/0x9b532a5c857b3fe797e3a9c84e269204bb4689182a20c9002687ec5eecc72329) |
 | Buyer reserves for the new address | [transaction](https://testnet.bscscan.com/tx/0x01b7e96cc3ed1094b8b8f53f75b5d5c7b4d637b33a99f37e9a68519f147de636) |
-| Buyer pays from the shielded pool | Zcash testnet transaction `29c8472ab770e6a5f77caaae9380c971999c402607f6c16084fc5dbbd7d2e58b` to `t2RpyKc8ykDUQ5go9WbkDZv8yJB1F2CNY2G` |
+| Buyer pays from the shielded pool | [Zcash testnet transaction](https://testnet.zecblock.com/tx/29c8472ab770e6a5f77caaae9380c971999c402607f6c16084fc5dbbd7d2e58b) to `t2RpyKc8ykDUQ5go9WbkDZv8yJB1F2CNY2G` |
 | BNB Chain checks the proof and pays | [transaction](https://testnet.bscscan.com/tx/0x3f6b4cac83ccb2bc434a2c045a5cb2de82d9126fb5c9e130b105b3b63c0bd6d7) |
 | The recipient's balance | [`0xb95B53b8E7Aeb094CB64289362815935CbbF1231`](https://testnet.bscscan.com/address/0xb95B53b8E7Aeb094CB64289362815935CbbF1231) |
-| Seller collects the ZEC | Zcash testnet transaction `c5e31be5f2831edc097849b8c60eb0996c52f9f37b9449ddf5d39fa08756c631` |
+| Seller collects the ZEC | [Zcash testnet transaction](https://testnet.zecblock.com/tx/c5e31be5f2831edc097849b8c60eb0996c52f9f37b9449ddf5d39fa08756c631) |
 
 `deployments/testnet.json` and `deployments/testnet-order.json` hold the same data. `tools/live-order.ts` repeats the
 run with new contracts. An earlier light client, in `deployments/testnet-trial.json`, followed 41 Zcash blocks.

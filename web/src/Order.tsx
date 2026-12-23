@@ -134,7 +134,7 @@ function Ticket({ ctx, o, f, address }: { ctx: Ctx; o: Order; f: Offer; address:
         {receipt && (
           <div className="full">
             <span className="label">Zcash payment</span>
-            <p className="mono long"><Tx base={ctx.z.zcashExplorer && `${ctx.z.zcashExplorer}/transactions`} id={receipt.zcash} /></p>
+            <p className="mono long"><Tx base={ctx.z.zcashExplorer && `${ctx.z.zcashExplorer}/tx`} id={receipt.zcash} /></p>
           </div>
         )}
         {receipt && (

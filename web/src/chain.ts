@@ -65,7 +65,7 @@ export class Zelay {
     this.chain = CHAINS.find((c) => c.id === d.bnbChainId)!;
     this.pub = createPublicClient({ chain: this.chain, transport: http(d.rpcUrl), batch: { multicall: false } }) as PublicClient;
     this.explorer = this.chain.blockExplorers?.default.url;
-    this.zcashExplorer = d.zcashNetwork === 'testnet' ? 'https://explorer.testnet.zec.rocks' : undefined;
+    this.zcashExplorer = d.zcashNetwork === 'testnet' ? 'https://testnet.zecblock.com' : undefined;
     this.bnb = d.bnbChainId === 56 ? 'BNB' : 'tBNB';
     this.zcash = d.zcashNetwork === 'mainnet' ? 'mainnet' : 'testnet';
   }
