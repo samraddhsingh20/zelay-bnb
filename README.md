@@ -128,6 +128,9 @@ proofs, and tampered headers. The seller's transactions are checked with the Zca
 One test takes thousands of random steps as sellers, buyers and relayers, and checks after each one that the
 market holds exactly what it owes.
 
+`npm audit` warns about packages that the Noir Wallet adapter installs. The web app imports only the adapter's
+Noir Wallet module, so those packages are not in the built site.
+
 ## Evidence on the test networks
 
 Not deployed yet.
