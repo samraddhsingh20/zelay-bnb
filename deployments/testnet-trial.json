@@ -1,0 +1,11 @@
+{
+  "bnbChainId": 97,
+  "zcashNetwork": "testnet",
+  "headerChain": "0x856035011ca19bab14ae73489bce3e6f4115f07a",
+  "market": "0xa950a67c66c1ff3aa0eeb03996e08296bc458fad",
+  "deployBlock": 150210455,
+  "checkpoint": {
+    "height": 4777199,
+    "hash": "000001fbcd1ce838db47ad87e67ccad4242c49b66996ae88da3dc8770d6202ca"
+  }
+}

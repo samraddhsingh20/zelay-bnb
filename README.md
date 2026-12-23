@@ -136,7 +136,18 @@ Noir Wallet module, so those packages are not in the built site.
 
 ## Evidence on the test networks
 
-Not deployed yet.
+The contracts run on BNB testnet and have followed 41 real Zcash testnet blocks there, from 4,777,200 to 4,777,240. The
+relayer read them from public Zcash nodes and the contract checked each one.
+
+| | |
+|---|---|
+| Light client | [`0x856035011ca19bab14ae73489bce3e6f4115f07a`](https://testnet.bscscan.com/address/0x856035011ca19bab14ae73489bce3e6f4115f07a) |
+| Market | [`0xa950a67c66c1ff3aa0eeb03996e08296bc458fad`](https://testnet.bscscan.com/address/0xa950a67c66c1ff3aa0eeb03996e08296bc458fad) |
+| Zcash blocks 4,777,200 to 4,777,219 | [transaction](https://testnet.bscscan.com/tx/0x03f939d476c0daf93923db9ea81811494d49b4566a3496a167ef8d922a997dfa), 8,269,608 gas |
+| Zcash blocks 4,777,220 to 4,777,239 | [transaction](https://testnet.bscscan.com/tx/0xb23c4e91bb0f88450e2e2a302ac1ccda583b86f5f1a23105b6e99de797086d93), 8,266,701 gas |
+| Zcash block 4,777,240 | [transaction](https://testnet.bscscan.com/tx/0x879e210d7b98fd71d768a2d2627fbf9b02b885dcb38c094d81749c67ad6ab163), 1,026,770 gas |
+
+A complete order, paid with test ZEC, has not run there yet. The details are in `deployments/testnet-trial.json`.
 
 ## Layout
 
