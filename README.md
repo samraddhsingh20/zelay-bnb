@@ -44,7 +44,8 @@ cover the relaying cost below, or a cheaper proof.
    ```
 
    The address itself commits to who gets paid on BNB Chain. The buyer adds no memo and signs nothing on BNB
-   Chain when paying. The web app computes the address itself, so a dishonest server cannot swap it.
+   Chain when paying. The web app rebuilds the address itself and confirms the seller's key with a second BNB
+   node, so one dishonest node cannot swap it.
 3. **Anyone** submits a proof: the Merkle path from the transaction to a confirmed block, and the parts of the
    transaction id (ZIP 244 and its successors) that show the payment. The contract pays the committed recipient.
 4. The seller collects the ZEC with their key at any time.

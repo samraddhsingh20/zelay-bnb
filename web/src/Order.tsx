@@ -49,7 +49,7 @@ export function OrderPage({ ctx, id }: { ctx: Ctx; id: bigint }) {
   const { data, error } = usePoll(async () => {
     const o = await ctx.z.order(id);
     const f = await ctx.z.offer(o.offerId);
-    return { o, f, address: ctx.z.addressFor(o, f) };
+    return { o, f, address: ctx.z.addressFor(o, f), confirmed: o.status === 1 && await ctx.z.confirm(o, f) };
   }, 6_000, [ctx.z, id]);
   if (!data) return <main className="band">{error ? <Problem>{error}</Problem> : <p>Loading payment…</p>}</main>;
   return <Ticket ctx={ctx} {...data} />;
@@ -57,7 +57,7 @@ export function OrderPage({ ctx, id }: { ctx: Ctx; id: bigint }) {
 
 const Tx = ({ base, id }: { base?: string; id: string }) => (base ? <a href={`${base}/${id}`}>{id}</a> : <>{id}</>);
 
-function Ticket({ ctx, o, f, address }: { ctx: Ctx; o: Order; f: Offer; address: string }) {
+function Ticket({ ctx, o, f, address, confirmed }: { ctx: Ctx; o: Order; f: Offer; address: string; confirmed: boolean }) {
   const key = `zelay:${ctx.z.d.market}:${o.id}`;
   const [sent, setSent] = useState(() => localStorage.getItem(key) ?? '');
   const [qr, setQr] = useState('');
@@ -163,7 +163,11 @@ function Ticket({ ctx, o, f, address }: { ctx: Ctx; o: Order; f: Offer; address:
             {ctx.z.d.devnetApi
               ? <button disabled={busy || !!sent} onClick={() => run(demoPay)}>{sent ? 'Paid from the demo wallet' : 'Pay from the demo wallet'}</button>
               : <button disabled={busy || !!sent} onClick={() => run(() => payWithNoir(ctx.z.zcash, address, amount))}>{sent ? 'Sent from Noir Wallet' : busy ? 'Confirm in Noir Wallet…' : 'Pay with Noir Wallet'}</button>}
-            <p className="hint">This page rebuilt the address from the payment details and it matches BNB Chain.</p>
+            <p className="hint">
+              This page rebuilt the address from the payment details. {confirmed
+                ? 'Two separate BNB nodes gave the same details.'
+                : ctx.z.d.secondRpcUrl ? 'A second BNB node did not answer, so only one node confirmed them.' : ''}
+            </p>
           </div>
         )}
       </div>

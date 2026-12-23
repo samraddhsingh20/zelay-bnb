@@ -16,6 +16,7 @@ export interface Deployment {
   market: Address;
   deployBlock: number;
   rpcUrl?: string;
+  secondRpcUrl?: string; // another operator's node, to confirm payment details
   receipts?: Record<string, Receipt>; // by order id, for payments too old to look up in the logs
   devnetApi?: string; // local demo only: the pretend wallet
 }
@@ -52,6 +53,7 @@ declare global { interface Window { ethereum?: Eip1193 } }
 export class Zelay {
   readonly d: Deployment;
   readonly pub: PublicClient;
+  private readonly second?: PublicClient;
   readonly chain;
   readonly explorer?: string;
   readonly zcashExplorer?: string;
@@ -64,6 +66,7 @@ export class Zelay {
     this.d = d;
     this.chain = CHAINS.find((c) => c.id === d.bnbChainId)!;
     this.pub = createPublicClient({ chain: this.chain, transport: http(d.rpcUrl), batch: { multicall: false } }) as PublicClient;
+    if (d.secondRpcUrl) this.second = createPublicClient({ chain: this.chain, transport: http(d.secondRpcUrl) }) as PublicClient;
     this.explorer = this.chain.blockExplorers?.default.url;
     this.zcashExplorer = d.zcashNetwork === 'testnet' ? 'https://testnet.zecblock.com' : undefined;
     this.bnb = d.bnbChainId === 56 ? 'BNB' : 'tBNB';
@@ -104,7 +107,28 @@ export class Zelay {
     return Promise.all(Array.from({ length: Math.min(n, max) }, (_, i) => this.order(BigInt(n - 1 - i))));
   }
 
-  /** The order's Zcash address, rebuilt here. Throws if the contract or the RPC node says otherwise. */
+  /**
+   * Asks a second BNB node for the seller's Zcash key and the recipient, because a node that lies about them could
+   * send the ZEC to someone else. Returns false when there is no answer, and throws when the nodes disagree.
+   */
+  async confirm(o: Order, f: Offer): Promise<boolean> {
+    if (!this.second) return false;
+    const read = <T,>(functionName: string, id: bigint) =>
+      this.second!.readContract({ address: this.d.market, abi: zelayMarketAbi, functionName, args: [id] } as never) as Promise<T>;
+    let order: Order;
+    let offer: Offer;
+    try {
+      [order, offer] = await Promise.all([read<Order>('orders', o.id), read<Offer>('offers', o.offerId)]);
+    } catch {
+      return false;
+    }
+    const same = order.offerId === o.offerId && order.recipient === o.recipient && order.scriptHash === o.scriptHash
+      && order.zat === o.zat && offer.zecKeyHash === f.zecKeyHash;
+    if (!same) throw new Error('Two BNB nodes disagree about this payment. Do not pay it.');
+    return true;
+  }
+
+  /** The order's Zcash address, rebuilt here. Throws if it is not the one in the contract. */
   addressFor(o: Order, f: Offer): string {
     const hash = scriptHashOf(redeemScript({
       chainId: BigInt(this.d.bnbChainId), market: this.d.market, orderId: o.id, recipient: o.recipient,
