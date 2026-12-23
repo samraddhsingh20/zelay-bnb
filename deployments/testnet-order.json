@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23T20:40:28.090Z",
+  "headerChain": "0xd0cf88c03019344a9f729592a670db10a9a16fd0",
+  "market": "0xe84907482f0736d8bd776bfc7937ee2c689af616",
+  "offer": "0x9b532a5c857b3fe797e3a9c84e269204bb4689182a20c9002687ec5eecc72329",
+  "recipient": "0xb95B53b8E7Aeb094CB64289362815935CbbF1231",
+  "reserve": "0x01b7e96cc3ed1094b8b8f53f75b5d5c7b4d637b33a99f37e9a68519f147de636",
+  "zcashAddress": "t2RpyKc8ykDUQ5go9WbkDZv8yJB1F2CNY2G",
+  "zcashPayment": "29c8472ab770e6a5f77caaae9380c971999c402607f6c16084fc5dbbd7d2e58b",
+  "recipientReceivedWei": "1000000000000000",
+  "settle": "0x3f6b4cac83ccb2bc434a2c045a5cb2de82d9126fb5c9e130b105b3b63c0bd6d7",
+  "fromShieldedPool": "true",
+  "zcashCollect": "c5e31be5f2831edc097849b8c60eb0996c52f9f37b9449ddf5d39fa08756c631"
+}
