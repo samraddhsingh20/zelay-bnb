@@ -42,7 +42,7 @@ export function Sell({ ctx }: { ctx: Ctx }) {
       const maxZat = parseZec(v.max!);
       if (!minZat || !maxZat || minZat > maxZat) throw new Error('The smallest payment must be above zero and not larger than the largest.');
       const confirmations = Number(v.confirmations);
-      if (!Number.isInteger(confirmations) || confirmations < 1) throw new Error('Confirmations must be a whole number of 1 or more.');
+      if (!Number.isInteger(confirmations) || confirmations < 1 || confirmations > 100) throw new Error('Zcash blocks to wait must be a whole number from 1 to 100.');
       await ctx.z.createOffer(account, {
         token, amount: number(v.amount!, decimals), price: number(v.price!, decimals), minZat, maxZat, confirmations,
         zecKeyHash: `0x${bytesToHex(keyHashFromAddress(v.zec!, ctx.z.zcash))}`, bond: number(v.bond!, 18),

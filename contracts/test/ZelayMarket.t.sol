@@ -125,6 +125,15 @@ contract ZelayMarketTest is Base {
         assertTrue(shielded);
     }
 
+    function test_sellerCannotAskForUnreachableConfirmations() public {
+        uint32 most = m.MAX_CONFIRMATIONS();
+        m.createOffer{value: 1 ether}(address(0), 0, KEY, 1, 1, 1, most, 0);
+        vm.expectRevert(ZelayMarket.BadParams.selector);
+        m.createOffer{value: 1 ether}(address(0), 0, KEY, 1, 1, 1, most + 1, 0);
+        // the longest wait leaves most of the proof window to a buyer who paid at the last moment
+        assertLt(uint256(most) * 25 seconds, m.PROOF_WINDOW() / 4);
+    }
+
     function test_needsConfirmations() public {
         uint256 id = reserve(0.5e8, 0);
         ZcashTx.Proof memory p = proof("pay");

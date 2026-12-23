@@ -137,17 +137,19 @@ export class Zelay {
     return account!;
   }
 
-  private async write(account: Address, address: Address, abi: readonly unknown[], functionName: string, args: unknown[], value = 0n) {
+  private async write(account: Address, address: Address, abi: readonly unknown[], functionName: string, args: unknown[], value = 0n, confirmations = 1) {
     const { request, result } = await this.pub.simulateContract({ account, address, abi, functionName, args, value } as never);
     const w = createWalletClient({ account, chain: this.chain, transport: custom(window.ethereum!) });
     const hash = await w.writeContract(request as never);
-    const receipt = await this.pub.waitForTransactionReceipt({ hash });
+    const receipt = await this.pub.waitForTransactionReceipt({ hash, confirmations });
     if (receipt.status !== 'success') throw new Error('The transaction failed on BNB Chain.');
     return { hash, result: result as unknown, receipt };
   }
 
+  /** Waits for a few BNB blocks, because a reorganization could give the order another id and so another Zcash address. */
   async reserve(account: Address, f: Offer, zat: bigint, recipient: Address): Promise<bigint> {
-    const { receipt } = await this.write(account, this.d.market, zelayMarketAbi, 'reserve', [f.id, zat, recipient, 0n], f.bond);
+    const depth = this.d.bnbChainId === LOCAL_CHAIN ? 1 : 5;
+    const { receipt } = await this.write(account, this.d.market, zelayMarketAbi, 'reserve', [f.id, zat, recipient, 0n], f.bond, depth);
     // The id comes from the event: another reservation may have landed between simulation and inclusion.
     const log = receipt.logs.find((l) => l.address.toLowerCase() === this.d.market.toLowerCase());
     return BigInt(log!.topics[1]!);
@@ -169,6 +171,8 @@ export class Zelay {
     await this.write(account, this.d.market, zelayMarketAbi, 'closeOffer', [id]);
   }
 }
+
+const LOCAL_CHAIN = 31337; // anvil only makes a block when there is a transaction
 
 export const quote = (f: Offer, zat: bigint): bigint => (f.price * zat) / ZAT;
 

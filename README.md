@@ -56,6 +56,8 @@ on both sides. Zelay unlinks the BNB recipient from your Zcash history, not from
 - **At least one relayer.** Anyone can be it. If nobody submits headers for a long time, a weaker fork is easier
   to present. An order that is not proven within 6 hours of the reservation can be released.
 - **The starting block** given at deployment. Compare it with any block explorer.
+- **Your offer's terms.** A seller picks the confirmations and the bond. The contract caps confirmations at 100
+  blocks, about 40 minutes, so that a proof always fits in the 4 hours after the payment deadline.
 - **Nobody else.** The contracts have no owner and cannot be changed.
 
 Known limits: a buyer who pays after the seller has released and closed the order has no refund on Zcash. Zcash

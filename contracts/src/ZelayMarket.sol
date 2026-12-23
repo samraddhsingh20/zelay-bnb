@@ -55,6 +55,9 @@ contract ZelayMarket {
     uint256 public constant PAY_WINDOW = 2 hours;
     /// @notice Extra time for confirmations and the proof before a reservation can be released.
     uint256 public constant PROOF_WINDOW = 4 hours;
+    /// @notice Most confirmations a seller may ask for, about 40 minutes. Without a limit a seller could
+    ///         ask for more than fit in the proof window, collect the ZEC and take the tokens back.
+    uint32 public constant MAX_CONFIRMATIONS = 100;
     uint256 internal constant ZAT = 1e8;
 
     ZcashHeaderChain public immutable chain;
@@ -114,7 +117,10 @@ contract ZelayMarket {
         uint32 confirmations_,
         uint96 bond
     ) external payable nonReentrant returns (uint256 offerId) {
-        if (zecKeyHash == 0 || price == 0 || minZat == 0 || maxZat < minZat || confirmations_ == 0) revert BadParams();
+        if (
+            zecKeyHash == 0 || price == 0 || minZat == 0 || maxZat < minZat || confirmations_ == 0
+                || confirmations_ > MAX_CONFIRMATIONS
+        ) revert BadParams();
         amount = _pull(token, amount);
         offerId = _offers.length;
         _offers.push(
