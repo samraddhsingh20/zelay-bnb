@@ -147,10 +147,14 @@ export class Peer {
   }
 
   async block(hash: Uint8Array): Promise<Block> {
+    return parseBlock(await this.rawBlock(hash));
+  }
+
+  async rawBlock(hash: Uint8Array): Promise<Uint8Array> {
     const want = bytesToHex(hash);
     const reply = this.wait('block', 30_000, (p) => bytesToHex(dsha(p.subarray(0, HEADER_LENGTH))) === want);
     this.send('getdata', concatBytes(Uint8Array.of(1), u32(2), hash));
-    return parseBlock(await reply);
+    return reply;
   }
 
   /** Offers a transaction to the network. Nodes answer nothing, so watch the next blocks for it. */

@@ -26,7 +26,7 @@ const NU7 = { mainnet: 3_543_405, testnet: 4_465_026 };
 const DEPTH = 40; // blocks between the starting point and the current tip
 
 /** From zebra-chain/src/parameters/checkpoint/*.txt */
-const ANCHOR = {
+export const ANCHOR = {
   mainnet: { height: 3_666_187, hash: '000000000020670243202d119d7265f36ee5f1d2ae07c08aefb47e7b705502a6' },
   testnet: { height: 4_734_528, hash: '000015bd971ed9a7ebec47531dd6ebfa8593f582b81a8d1b2e0fa08d3ebdcdad' },
 };
