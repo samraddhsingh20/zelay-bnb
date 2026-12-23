@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { zeroAddress } from 'viem';
 import { PAY_WINDOW, message, show, type Offer, type Order, type Receipt } from './chain.ts';
+import { TokenWarning } from './Pay.tsx';
 import { payWithNoir } from './noir.ts';
 import { Problem, usePoll, type Ctx } from './App.tsx';
 
@@ -131,6 +133,7 @@ function Ticket({ ctx, o, f, address, confirmed }: { ctx: Ctx; o: Order; f: Offe
           <span className="label">Recipient on BNB Chain</span>
           <p className="mono long">{ctx.z.explorer ? <a href={`${ctx.z.explorer}/address/${o.recipient}`}>{o.recipient}</a> : o.recipient}</p>
         </div>
+        {f.token !== zeroAddress && <div className="full"><TokenWarning z={ctx.z} token={f.token} /></div>}
         {receipt && (
           <div className="full">
             <span className="label">Zcash payment</span>

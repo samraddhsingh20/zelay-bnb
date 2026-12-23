@@ -77,8 +77,15 @@ on both sides. Zelay unlinks the BNB recipient from your Zcash history, not from
   blocks, about 40 minutes, so that a proof always fits in the 4 hours after the payment deadline.
 - **Nobody else.** The contracts have no owner and cannot be changed.
 
-Known limits: a buyer who pays after the seller has released and closed the order has no refund on Zcash. Zcash
-testnet has little mining power, so testnet proofs show that the system works, not that it is secure there.
+Known limits:
+
+- A buyer who pays after the seller has released and closed the order has no refund on Zcash. ZEC beyond the reserved
+  amount buys nothing. The app shows the exact amount and the deadline.
+- A reservation fixes the price for two hours, and holds the tokens for up to six. A buyer who walks away loses only
+  the bond, so sellers should set one that makes this costly.
+- Anyone can offer any token. The app sorts tokens by contract, never by name, and warns when a payment is not BNB.
+
+Zcash testnet has little mining power, so testnet proofs show that the system works, not that it is secure there.
 **The code has not been audited. Do not use it with real money.**
 
 ## Costs
@@ -135,8 +142,8 @@ node relayer/src/collect.ts deployments/testnet.json my.key <your Zcash address>
 ## Tests
 
 ```sh
-(cd contracts && forge test)      # 42 tests
-npm test                          # 15 tests, including the whole flow on local chains
+(cd contracts && forge test)      # 49 tests
+npm test                          # 19 tests, including the whole flow on local chains
 npm run typecheck
 ```
 

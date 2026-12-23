@@ -129,3 +129,18 @@ test('an order that cannot be paid does not hold up the others', async () => {
   assert.equal(await settleOrders(c, d, peer), 1);
   assert.equal(await c.pub.getBalance({ address: recipient }), parseEther('0.25'));
 });
+
+test('an unpaid reservation does not make the relayer read the same blocks again and again', async () => {
+  await write('reserve', [0n, 50_000_000n, privateKeyToAccount(generatePrivateKey()).address, 0n]);
+  await node.mine(3);
+  await syncHeaders(c, d, peer);
+  await settleOrders(c, d, peer);
+  let reads = 0;
+  const counting = { ...c, pub: new Proxy(c.pub, { get: (t, k) => {
+    if (k === 'readContract') reads++;
+    return Reflect.get(t, k);
+  } }) };
+  await settleOrders(counting, d, peer);
+  const orders = Number(await c.pub.readContract({ address: d.market, abi: zelayMarketAbi, functionName: 'orderCount' }));
+  assert.ok(reads < 10 + 3 * orders, `${reads} reads`);
+});

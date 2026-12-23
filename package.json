@@ -7,7 +7,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "demo": "node tools/demo.ts",
-    "test": "npm test -w packages/zcash && npm test -w relayer",
+    "test": "npm test -w packages/zcash && npm test -w relayer && node --test web/test/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck -w web"
   },
   "devDependencies": { "typescript": "^5.9.0", "@types/node": "^22.0.0" }

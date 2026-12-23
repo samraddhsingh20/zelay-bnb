@@ -307,5 +307,117 @@ contract ZelayMarketTest is Base {
         assertEq(address(r).balance, 0.25 ether);
     }
 
+    // --- attacks on the order flow ---
+
+    /// A payment made for one order is worthless for another, even one with the same recipient, amount and offer.
+    function test_proofCannotSettleAnotherOrder() public {
+        vm.prank(buyer);
+        uint256 other = m.reserve{value: BOND}(0, 0.5e8, fresh, 0); // keeps its own address
+        uint256 id = reserve(0.5e8, 0);
+        chain.submit(main);
+        ZcashTx.Proof memory p = proof("pay");
+        vm.expectRevert(ZelayMarket.NoPayment.selector);
+        m.settle(other, p);
+        m.settle(id, p);
+        vm.expectRevert(ZelayMarket.NoPayment.selector);
+        m.settle(other, p);
+        vm.expectRevert(ZelayMarket.WrongStatus.selector);
+        m.settle(id, p);
+        assertEq(fresh.balance, 0.25 ether);
+    }
+
+    /// The same payment again, presented with another path or index, still has the same transaction id.
+    function test_replayWithAnotherIndexOrPathFails() public {
+        uint256 id = reserve(1e8, 0);
+        chain.submit(main);
+        ZcashTx.Proof memory p = proof("pay");
+        m.settle(id, p);
+        for (uint256 i; i < 4; i++) {
+            ZcashTx.Proof memory q = proof("pay");
+            q.txIndex = i;
+            vm.expectRevert(i == p.txIndex ? ZelayMarket.AlreadyUsed.selector : ZelayMarket.NotInBlock.selector);
+            m.settle(id, q);
+        }
+        ZcashTx.Proof memory longer = proof("pay");
+        longer.merklePath = new bytes32[](p.merklePath.length + 1);
+        for (uint256 i; i < p.merklePath.length; i++) longer.merklePath[i] = p.merklePath[i];
+        vm.expectRevert(ZelayMarket.NotInBlock.selector);
+        m.settle(id, longer);
+        assertEq(fresh.balance, 0.25 ether);
+    }
+
+    function test_wrongAmounts() public {
+        // too much ZEC: the recipient gets what was reserved and no more
+        uint256 small = reserve(0.1e8, 0);
+        chain.submit(main);
+        m.settle(small, proof("pay"));
+        assertEq(fresh.balance, 0.05 ether);
+        // too little: a share, and the reservation stays open for the rest
+        uint256 large = reserve(2e8, 0);
+        m.settle(large, proof("pay"));
+        assertEq(fresh.balance, 0.05 ether + 0.25 ether);
+        assertEq(uint8(m.orders(large).status), uint8(ZelayMarket.Status.Open));
+        assertEq(m.orders(large).paidZat, 0.5e8);
+    }
+
+    function test_releaseExactlyWhenTheTimeIsUp() public {
+        uint256 id = reserve(0.5e8, 0);
+        vm.warp(uint256(m.orders(id).payBy) + m.PROOF_WINDOW());
+        vm.expectRevert(ZelayMarket.TooEarly.selector);
+        m.release(id);
+        skip(1);
+        uint256 before = seller.balance;
+        m.release(id);
+        assertEq(seller.balance - before, BOND); // nothing was paid, so the seller keeps the whole bond
+        assertEq(m.offers(0).available, 10 ether);
+        vm.expectRevert(ZelayMarket.WrongStatus.selector);
+        m.release(id);
+    }
+
+    /// Until the deadline passes the seller cannot get reserved tokens out in any way.
+    function test_sellerCannotTakeReservedTokens() public {
+        uint256 id = reserve(0.5e8, 0);
+        vm.startPrank(seller);
+        m.closeOffer(0);
+        m.closeOffer(0);
+        vm.expectRevert(ZelayMarket.TooEarly.selector);
+        m.release(id);
+        m.withdrawBond(seller);
+        vm.stopPrank();
+        assertEq(address(m).balance, 0.25 ether + BOND);
+    }
+
+    /// A late payment never takes tokens that another buyer has reserved.
+    function test_latePaymentCannotTakeAnotherBuyersTokens() public {
+        uint256 late = reserve(0.5e8, 0);
+        vm.warp(block.timestamp + 6 hours + 1);
+        m.release(late);
+        vm.prank(buyer);
+        m.reserve{value: BOND}(0, 20e8, makeAddr("other"), 0); // the whole offer
+        assertEq(m.offers(0).available, 0);
+        chain.submit(main);
+        ZcashTx.Proof memory p = proof("pay");
+        vm.expectRevert(ZelayMarket.NotEnoughLiquidity.selector);
+        m.settle(late, p);
+        // once the offer has funds again, the same proof still works
+        vm.deal(address(this), 1 ether);
+        m.topUp{value: 1 ether}(0, 0);
+        m.settle(late, p);
+        assertEq(fresh.balance, 0.25 ether);
+        assertEq(m.offers(0).available, 0.75 ether);
+    }
+
+    function test_unknownOrdersAndOffers() public {
+        vm.expectRevert();
+        m.reserve{value: 0}(7, 1e8, fresh, 0);
+        vm.expectRevert();
+        m.release(7);
+        ZcashTx.Proof memory p = proof("pay");
+        vm.expectRevert();
+        m.settle(7, p);
+        vm.expectRevert(ZelayMarket.BadParams.selector);
+        m.reserve{value: BOND}(0, 1e8, address(0), 0);
+    }
+
     receive() external payable {}
 }

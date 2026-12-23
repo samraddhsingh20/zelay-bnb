@@ -33,7 +33,7 @@ export const PAY_WINDOW = 7_200;
 export interface Offer {
   id: bigint; seller: Address; token: Address; zecKeyHash: Hex; available: bigint; price: bigint;
   minZat: bigint; maxZat: bigint; confirmations: number; bond: bigint; closed: boolean;
-  symbol: string; decimals: number;
+  symbol: string; decimals: number; readable: boolean;
 }
 export interface Order {
   id: bigint; offerId: bigint; recipient: Address; payer: Address; amount: bigint; paidOut: bigint; tip: bigint;
@@ -50,6 +50,14 @@ const erc20 = [
 interface Eip1193 { request(a: { method: string; params?: unknown }): Promise<unknown> }
 declare global { interface Window { ethereum?: Eip1193 } }
 
+interface Token { symbol: string; decimals: number; readable: boolean }
+
+/** Anyone can create a token with any name, so names are cut to size and none may pass for BNB. */
+export function tokenName(symbol: string, address: Address): string {
+  const clean = symbol.replace(/[^A-Za-z0-9.$+-]/g, '').slice(0, 12);
+  return !clean || /bnb/i.test(clean) ? `token ${address.slice(0, 6)}…${address.slice(-4)}` : clean;
+}
+
 export class Zelay {
   readonly d: Deployment;
   readonly pub: PublicClient;
@@ -60,7 +68,7 @@ export class Zelay {
   readonly bnb: string;
   /** Zcash addresses use the testnet format on devnet too. */
   readonly zcash: ZcashNetwork;
-  private readonly tokens = new Map<Address, Promise<{ symbol: string; decimals: number }>>();
+  private readonly tokens = new Map<Address, Promise<Token>>();
 
   constructor(d: Deployment) {
     this.d = d;
@@ -78,26 +86,30 @@ export class Zelay {
   private light = (functionName: string, args: readonly unknown[] = []) =>
     this.pub.readContract({ address: this.d.headerChain, abi: zcashHeaderChainAbi, functionName, args } as never) as Promise<unknown>;
 
-  token(address: Address): Promise<{ symbol: string; decimals: number }> {
-    if (address === zeroAddress) return Promise.resolve({ symbol: this.bnb, decimals: 18 });
+  token(address: Address): Promise<Token> {
+    if (address === zeroAddress) return Promise.resolve({ symbol: this.bnb, decimals: 18, readable: true });
     let t = this.tokens.get(address);
     if (!t) {
       t = Promise.all([
         this.pub.readContract({ address, abi: erc20, functionName: 'symbol' }),
         this.pub.readContract({ address, abi: erc20, functionName: 'decimals' }),
-      ]).then(([symbol, decimals]) => ({ symbol, decimals }));
+      ]).then(([symbol, decimals]) => ({ symbol: tokenName(symbol, address), decimals, readable: true })).catch((e) => {
+        if (!/reverted|returned no data/.test((e as Error).message)) throw e;
+        return { symbol: tokenName('', address), decimals: 0, readable: false }; // no name: amounts show in its smallest unit
+      });
+      t.catch(() => this.tokens.delete(address)); // may have been the node, so ask again next time
       this.tokens.set(address, t);
     }
     return t;
   }
 
   async offer(id: bigint): Promise<Offer> {
-    const o = (await this.market('offers', [id])) as Omit<Offer, 'id' | 'symbol' | 'decimals'>;
+    const o = (await this.market('offers', [id])) as Omit<Offer, 'id' | keyof Token>;
     return { ...o, id, ...(await this.token(o.token)) };
   }
   async offers(): Promise<Offer[]> {
     const n = Number(await this.market('offerCount'));
-    return Promise.all(Array.from({ length: Math.min(n, 50) }, (_, i) => this.offer(BigInt(n - 1 - i))));
+    return Promise.all(Array.from({ length: Math.min(n, 200) }, (_, i) => this.offer(BigInt(n - 1 - i))));
   }
   async order(id: bigint): Promise<Order> {
     return { ...((await this.market('orders', [id])) as Omit<Order, 'id'>), id };
@@ -233,12 +245,12 @@ const LOCAL_CHAIN = 31337; // anvil only makes a block when there is a transacti
 export const quote = (f: Offer, zat: bigint): bigint => (f.price * zat) / ZAT;
 
 /** False once an offer is closed or has less left than its smallest payment. */
-export const onSale = (f: Offer): boolean => !f.closed && quote(f, f.minZat) > 0n && quote(f, f.minZat) <= f.available;
+export const onSale = (f: Offer): boolean => !f.closed && f.readable && quote(f, f.minZat) > 0n && quote(f, f.minZat) <= f.available;
 
 /** Best price first among offers that can fill the amount. */
-export const bestOffer = (offers: Offer[], zat: bigint, symbol?: string): Offer | undefined =>
+export const bestOffer = (offers: Offer[], zat: bigint, token: Address): Offer | undefined =>
   offers
-    .filter((f) => !f.closed && zat >= f.minZat && zat <= f.maxZat && quote(f, zat) <= f.available && (!symbol || f.symbol === symbol))
+    .filter((f) => !f.closed && zat >= f.minZat && zat <= f.maxZat && quote(f, zat) <= f.available && f.token === token)
     .sort((a, b) => (a.price < b.price ? 1 : a.price > b.price ? -1 : 0))[0];
 
 /** At most six significant decimals, never rounded up. */

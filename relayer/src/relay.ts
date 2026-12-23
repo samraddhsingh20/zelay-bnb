@@ -5,6 +5,7 @@
  */
 import { zcashHeaderChainAbi, zelayMarketAbi } from '@zelay/contracts';
 import { buildProof, concatBytes, findPayments, type Block } from '@zelay/zcash';
+import type { Hex } from 'viem';
 import { bytes, clients, hex, loadDeployment, proofArgs, requireKey, type Clients, type Deployment } from './chain.ts';
 import { findPeer, type Peer } from './p2p.ts';
 
@@ -70,8 +71,22 @@ async function attempt(label: string, step: () => Promise<void>): Promise<boolea
   }
 }
 
-/** Blocks already searched, so each one is downloaded once per run. */
+/** Blocks already searched and headers already read. Neither can change, so each is fetched once per run. */
 const cache = new Map<string, Block>();
+const lineage = new Map<Hex, { height: number; time: number; parent: Hex }>();
+
+async function header(c: Clients, d: Deployment, hash: Hex): Promise<{ height: number; time: number; parent: Hex }> {
+  const known = lineage.get(hash);
+  if (known) return known;
+  const chain = { address: d.headerChain, abi: zcashHeaderChainAbi, args: [hash] } as const;
+  const [[, height, time], parent] = await Promise.all([
+    c.pub.readContract({ ...chain, functionName: 'headers' }),
+    c.pub.readContract({ ...chain, functionName: 'parentOf' }),
+  ]);
+  const h = { height, time, parent };
+  if (time !== 0) lineage.set(hash, h);
+  return h;
+}
 
 interface OpenOrder { id: bigint; since: number; scriptHash: Uint8Array; confirmations: number }
 
@@ -108,9 +123,8 @@ export async function settleOrders(c: Clients, d: Deployment, peer: Peer, orders
   const first = await c.pub.readContract({ ...chain, functionName: 'checkpointHeight' });
   let hash = await c.pub.readContract({ ...chain, functionName: 'tip' });
   for (let depth = 1; ; depth++) {
-    const [, height, time] = await c.pub.readContract({ ...chain, functionName: 'headers', args: [hash] });
+    const { height, time, parent } = await header(c, d, hash);
     if (height <= first || time < oldest) break; // nothing before the checkpoint can be proven
-    const parent = await c.pub.readContract({ ...chain, functionName: 'parentOf', args: [hash] });
     const wanted = open.filter((o) => depth >= o.confirmations && time >= o.since - 600);
     if (wanted.length > 0) {
       const key = hash.slice(2);

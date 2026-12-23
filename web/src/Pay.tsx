@@ -1,17 +1,24 @@
 import { useState } from 'react';
-import { isAddress, parseUnits, type Address } from 'viem';
-import { bestOffer, message, onSale, quote, show, type Offer } from './chain.ts';
+import { isAddress, parseUnits, zeroAddress, type Address } from 'viem';
+import { bestOffer, message, onSale, quote, show, type Offer, type Zelay } from './chain.ts';
 import { Problem, usePoll, type Ctx } from './App.tsx';
 
 export const parseZec = (s: string): bigint | undefined => (/^\d{1,8}(\.\d{1,8})?$/.test(s.trim()) ? parseUnits(s.trim(), 8) : undefined);
 
-function why(offers: Offer[], zat: bigint, symbol: string): string {
-  const open = offers.filter((f) => onSale(f) && f.symbol === symbol);
+function why(offers: Offer[], zat: bigint, token: Address): string {
+  const open = offers.filter((f) => onSale(f) && f.token === token);
   if (open.length === 0) return 'Nothing is for sale right now.';
   const min = open.reduce((m, f) => (f.minZat < m ? f.minZat : m), open[0]!.minZat);
   if (zat < min) return `The smallest payment is ${show(min, 8, 8)} ZEC.`;
   return 'No single offer is large enough. Try a smaller amount.';
 }
+
+export const TokenWarning = ({ z, token }: { z: Zelay; token: Address }) => (
+  <p className="problem">
+    This pays a token, not BNB. Anyone can create a token with any name, so check that this is the contract you want:{' '}
+    <span className="mono long">{z.explorer ? <a href={`${z.explorer}/address/${token}`}>{token}</a> : token}</span>
+  </p>
+);
 
 const STALE = 3_600; // seconds since the newest Zcash block that BNB Chain knows
 
@@ -20,12 +27,13 @@ export function Pay({ ctx }: { ctx: Ctx }) {
   const { data: tip } = usePoll(() => ctx.z.tip(), 60_000, [ctx.z]);
   const [zec, setZec] = useState('0.5');
   const [to, setTo] = useState('');
-  const [symbol, setSymbol] = useState('');
+  const [chosen, setChosen] = useState<Address>(zeroAddress);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
-  const symbols = [...new Set((offers ?? []).filter(onSale).map((f) => f.symbol))];
-  const coin = symbols.includes(symbol) ? symbol : symbols[0] ?? '';
+  // by contract, not by name: anyone can give a token the name of another
+  const coins = new Map((offers ?? []).filter(onSale).map((f) => [f.token, f.symbol]));
+  const coin = coins.has(chosen) ? chosen : coins.has(zeroAddress) ? zeroAddress : [...coins.keys()][0] ?? zeroAddress;
   const zat = parseZec(zec);
   const offer = zat ? bestOffer(offers ?? [], zat, coin) : undefined;
 
@@ -66,9 +74,13 @@ export function Pay({ ctx }: { ctx: Ctx }) {
           <label htmlFor="coin">They receive</label>
           <div className="amount">
             <output htmlFor="zec">{offer && zat ? show(quote(offer, zat), offer.decimals) : '0'}</output>
-            {symbols.length > 1
-              ? <select id="coin" value={coin} onChange={(e) => setSymbol(e.target.value)}>{symbols.map((s) => <option key={s}>{s}</option>)}</select>
-              : <span id="coin">{coin || 'BNB'}</span>}
+            {coins.size > 1
+              ? (
+                <select id="coin" value={coin} onChange={(e) => setChosen(e.target.value as Address)}>
+                  {[...coins].sort(([t]) => (t === zeroAddress ? -1 : 0)).map(([t, s]) => <option key={t} value={t}>{t === zeroAddress || s.startsWith('token') ? s : `${s} (${t.slice(0, 6)}…${t.slice(-4)})`}</option>)}
+                </select>
+              )
+              : <span id="coin">{coins.get(coin) ?? ctx.z.bnb}</span>}
           </div>
           <p className="hint">
             {offer
@@ -83,7 +95,8 @@ export function Pay({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="full">
           <Problem>{problem}</Problem>
-          {offers && symbols.length === 0 && (
+          {offer && offer.token !== zeroAddress && <TokenWarning z={ctx.z} token={offer.token} />}
+          {offers && coins.size === 0 && (
             <p>No seller has an open offer. You can look at <a href="#/orders">finished payments</a>, <a href="#/check">check a Zcash block</a> or <a href="#/sell">make an offer</a>.</p>
           )}
           {offer && tip && Date.now() / 1000 - tip.time > STALE && (
