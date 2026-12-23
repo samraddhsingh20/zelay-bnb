@@ -1,27 +1,30 @@
 import { useState } from 'react';
 import { isAddress, parseUnits, type Address } from 'viem';
-import { bestOffer, message, quote, show, type Offer } from './chain.ts';
+import { bestOffer, message, onSale, quote, show, type Offer } from './chain.ts';
 import { Problem, usePoll, type Ctx } from './App.tsx';
 
 export const parseZec = (s: string): bigint | undefined => (/^\d{1,8}(\.\d{1,8})?$/.test(s.trim()) ? parseUnits(s.trim(), 8) : undefined);
 
 function why(offers: Offer[], zat: bigint, symbol: string): string {
-  const open = offers.filter((f) => !f.closed && f.symbol === symbol);
-  if (open.length === 0) return `Nobody is selling ${symbol || 'anything'} right now.`;
+  const open = offers.filter((f) => onSale(f) && f.symbol === symbol);
+  if (open.length === 0) return 'Nothing is for sale right now.';
   const min = open.reduce((m, f) => (f.minZat < m ? f.minZat : m), open[0]!.minZat);
   if (zat < min) return `The smallest payment is ${show(min, 8, 8)} ZEC.`;
   return 'No single offer is large enough. Try a smaller amount.';
 }
 
+const STALE = 3_600; // seconds since the newest Zcash block that BNB Chain knows
+
 export function Pay({ ctx }: { ctx: Ctx }) {
   const { data: offers, error } = usePoll(() => ctx.z.offers(), 20_000, [ctx.z]);
+  const { data: tip } = usePoll(() => ctx.z.tip(), 60_000, [ctx.z]);
   const [zec, setZec] = useState('0.5');
   const [to, setTo] = useState('');
   const [symbol, setSymbol] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
-  const symbols = [...new Set((offers ?? []).filter((f) => !f.closed).map((f) => f.symbol))];
+  const symbols = [...new Set((offers ?? []).filter(onSale).map((f) => f.symbol))];
   const coin = symbols.includes(symbol) ? symbol : symbols[0] ?? '';
   const zat = parseZec(zec);
   const offer = zat ? bestOffer(offers ?? [], zat, coin) : undefined;
@@ -80,6 +83,12 @@ export function Pay({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="full">
           <Problem>{problem}</Problem>
+          {offers && symbols.length === 0 && (
+            <p>No seller has an open offer. You can look at <a href="#/orders">finished payments</a>, <a href="#/check">check a Zcash block</a> or <a href="#/sell">make an offer</a>.</p>
+          )}
+          {offer && tip && Date.now() / 1000 - tip.time > STALE && (
+            <p className="problem" role="alert">No relayer has sent Zcash blocks to BNB Chain for over an hour. Your payment would wait until someone runs one.</p>
+          )}
           <button disabled={busy || !offer}>{busy ? 'Confirm in your wallet…' : 'Reserve and get the Zcash address'}</button>
           {offer && (
             <p className="hint">

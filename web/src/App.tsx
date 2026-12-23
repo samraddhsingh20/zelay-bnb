@@ -83,7 +83,7 @@ export function App() {
         <p className="network">Test version. It uses {z.d.zcashNetwork === 'devnet' ? 'local test chains' : 'Zcash testnet and BNB testnet'}, where coins have no value.</p>
       )}
       {error && <div className="band slim"><Problem>{error}</Problem></div>}
-      {page === 'order' && arg ? <OrderPage ctx={ctx} id={BigInt(arg)} />
+      {page === 'order' && /^\d{1,18}$/.test(arg ?? '') ? <OrderPage ctx={ctx} id={BigInt(arg!)} />
         : page === 'orders' ? <Orders ctx={ctx} />
         : page === 'sell' ? <Sell ctx={ctx} />
         : page === 'check' ? <Check ctx={ctx} />

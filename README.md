@@ -8,12 +8,28 @@ A contract on BNB Chain then verifies the Zcash blocks and the payment, and rele
 
 There is no bridge operator, oracle, custodian, wrapped token or admin key.
 
+**[Open the app](https://samraddhsingh20.github.io/zelay-bnb/)** ·
+[a finished payment on the public test networks](https://samraddhsingh20.github.io/zelay-bnb/#/order/0) ·
+[its transactions](#evidence-on-the-test-networks) · [run it yourself](#run-it-on-your-computer)
+
 ## Why
 
 Most ways to bring ZEC to BNB Chain ask you to trust someone: a custodian that holds the ZEC, a committee that
 signs for it, or a solver that sees both sides of the trade. Atomic swaps avoid that, but both people must stay
 online and the buyer needs special wallet software. Zelay needs neither. The proof is public data that anyone
 can submit, and the buyer's part is an ordinary Zcash payment.
+
+## Who it is for
+
+- **ZEC holders** can use their shielded balance on BNB Chain: fund a new wallet, pay someone who wants BNB or a
+  stablecoin, or buy a token. The recipient's address does not lead back to their Zcash history.
+- **Sellers** earn the spread they set and receive native ZEC at a key they hold. They need no permission and no
+  account, and they can sell BNB or any token.
+- **BNB Chain** gets buyers who hold ZEC, without a wrapped asset whose backing users must trust. Other contracts can
+  call `ZcashHeaderChain` themselves, for example to accept ZEC payments or to lock ZEC as collateral.
+
+Sellers' income pays for the service, so it does not depend on a sponsor. What it needs to last is enough trade to
+cover the relaying cost below, or a cheaper proof.
 
 ## How it works
 
@@ -87,13 +103,12 @@ You need Node 22.18 or later, [Foundry](https://getfoundry.sh) and Rust.
 
 ```sh
 npm ci
-(cd tools/devnet-miner && cargo build --release)
-node tools/demo.ts                # local BNB chain, a small Zcash network with real Equihash mining, a relayer
-npm run dev -w @zelay/web         # in a second terminal
+npm run demo
 ```
 
-Add the local chain (`http://127.0.0.1:8545`, chain id 31337) to your wallet and import one of Anvil's public test
-keys. The payment page has a demo button that plays the part of the Zcash wallet.
+This starts a local BNB chain, a small Zcash network with real Equihash mining, a relayer and the web app. Open the
+address it prints. The page has test wallets built in, so you need no browser extension: enter any BNB address,
+reserve, and press the demo button that pays from the shielded pool. Delivery takes about 20 seconds.
 
 ## Run it on the test networks
 

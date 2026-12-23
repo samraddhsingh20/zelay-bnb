@@ -6,6 +6,7 @@
   "workspaces": ["packages/zcash", "packages/contracts", "relayer", "web"],
   "engines": { "node": ">=22.18" },
   "scripts": {
+    "demo": "node tools/demo.ts",
     "test": "npm test -w packages/zcash && npm test -w relayer",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck -w web"
   },

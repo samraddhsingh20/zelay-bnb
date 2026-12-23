@@ -140,8 +140,22 @@ export class Zelay {
     } as never);
   }
 
+  /** The visitor's wallet. The local demo has its own, so it works without a browser extension. */
+  private wallet(): Eip1193 | undefined {
+    if (!this.d.devnetApi) return window.ethereum;
+    const request = this.pub.request as unknown as Eip1193['request'];
+    return {
+      request: async (a) => {
+        if (a.method === 'eth_requestAccounts' || a.method === 'eth_accounts') {
+          return ((await request({ method: 'eth_accounts' })) as Address[]).slice(1, 2); // the first one is the seller
+        }
+        return request(a);
+      },
+    };
+  }
+
   async connect(): Promise<Address> {
-    const eth = window.ethereum;
+    const eth = this.wallet();
     if (!eth) throw new Error('No BNB Chain wallet found in this browser. Install MetaMask, Rabby or Trust Wallet.');
     const w = createWalletClient({ chain: this.chain, transport: custom(eth) });
     const [account] = await w.requestAddresses();
@@ -157,7 +171,7 @@ export class Zelay {
 
   private async write(account: Address, address: Address, abi: readonly unknown[], functionName: string, args: unknown[], value = 0n, confirmations = 1) {
     const { request, result } = await this.pub.simulateContract({ account, address, abi, functionName, args, value } as never);
-    const w = createWalletClient({ account, chain: this.chain, transport: custom(window.ethereum!) });
+    const w = createWalletClient({ account, chain: this.chain, transport: custom(this.wallet()!) });
     const hash = await w.writeContract(request as never);
     const receipt = await this.pub.waitForTransactionReceipt({ hash, confirmations });
     if (receipt.status !== 'success') throw new Error('The transaction failed on BNB Chain.');
@@ -193,6 +207,9 @@ export class Zelay {
 const LOCAL_CHAIN = 31337; // anvil only makes a block when there is a transaction
 
 export const quote = (f: Offer, zat: bigint): bigint => (f.price * zat) / ZAT;
+
+/** False once an offer is closed or has less left than its smallest payment. */
+export const onSale = (f: Offer): boolean => !f.closed && quote(f, f.minZat) > 0n && quote(f, f.minZat) <= f.available;
 
 /** Best price first among offers that can fill the amount. */
 export const bestOffer = (offers: Offer[], zat: bigint, symbol?: string): Offer | undefined =>

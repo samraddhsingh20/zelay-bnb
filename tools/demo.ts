@@ -1,9 +1,11 @@
 /**
- * Everything on this machine: a local BNB chain, the devnet Zcash node, the relayer and the web app's
- * settings. Run it, then `npm run dev -w @zelay/web`. Needs `anvil` and a built tools/devnet-miner.
+ * The whole demo on this machine: a local BNB chain, the devnet Zcash node, a relayer and the web app, with a
+ * test wallet built in. Needs `anvil`, and Rust the first time, to build the devnet miner.
+ *   npm run demo
  */
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseEther, zeroAddress } from 'viem';
 import { zelayMarketAbi } from '@zelay/contracts';
 import { clients } from '../relayer/src/chain.ts';
@@ -16,8 +18,18 @@ import { DEVNET_START, DevnetNode } from './devnet-node.ts';
 const API = 18345;
 process.env.BNB_RPC_URL = 'http://127.0.0.1:8545';
 process.env.RELAYER_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'; // public test key
+const root = fileURLToPath(new URL('..', import.meta.url));
+
+if (!existsSync(`${root}/tools/devnet-miner/target/release/devnet-miner`)) {
+  console.log('building the devnet miner, once');
+  const { status, error } = spawnSync('cargo', ['build', '--release'], { cwd: `${root}/tools/devnet-miner`, stdio: 'inherit' });
+  if (status !== 0) throw error ?? new Error('the devnet miner did not build');
+}
+
 const anvil = spawn('anvil', ['--silent'], { stdio: 'inherit' });
-const stop = () => { anvil.kill(); process.exit(); };
+let web: ChildProcess | undefined;
+const stop = () => { anvil.kill(); web?.kill(); process.exit(); };
+anvil.on('error', () => { console.error('anvil did not start. Install Foundry: https://getfoundry.sh'); process.exit(1); });
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 
@@ -36,7 +48,7 @@ writeFileSync(
   new URL('../web/public/deployment.json', import.meta.url),
   JSON.stringify({ ...d, rpcUrl: process.env.BNB_RPC_URL, devnetApi: `http://127.0.0.1:${API}` }, null, 2) + '\n',
 );
-console.log('ready: npm run dev -w @zelay/web');
+web = spawn(process.execPath, [`${root}/node_modules/vite/bin/vite.js`], { cwd: `${root}/web`, stdio: 'inherit' });
 
 const peer = await Peer.open('devnet', '127.0.0.1', port);
 for (;;) {
