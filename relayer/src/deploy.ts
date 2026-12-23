@@ -50,13 +50,8 @@ export async function deployContracts(
   };
 }
 
-async function main(): Promise<void> {
-  requireKey();
-  const [chainId, net, out] = process.argv.slice(2);
-  if (!chainId || (net !== 'mainnet' && net !== 'testnet') || !out) {
-    throw new Error('usage: node src/deploy.ts <bnbChainId> <mainnet|testnet> <output.json>');
-  }
-  const c = clients(Number(chainId));
+/** Follows headers from the anchor and deploys with a starting point about DEPTH blocks behind the tip. */
+export async function deployLive(c: Clients, net: 'mainnet' | 'testnet', out: string): Promise<Deployment> {
   const peer = await findPeer(net);
   const p = PARAMS[net];
   const span = p.window + 11;
@@ -82,6 +77,16 @@ async function main(): Promise<void> {
   const d = await deployContracts(c, net, p, start, last);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ ...d, checkpoint: { height: start, hash: toDisplay(last.at(-1)!.hash) } }, null, 2) + '\n');
+  return d;
+}
+
+async function main(): Promise<void> {
+  requireKey();
+  const [chainId, net, out] = process.argv.slice(2);
+  if (!chainId || (net !== 'mainnet' && net !== 'testnet') || !out) {
+    throw new Error('usage: node src/deploy.ts <bnbChainId> <mainnet|testnet> <output.json>');
+  }
+  await deployLive(clients(Number(chainId)), net, out);
 }
 
 if (import.meta.main) await main().catch((e) => { console.error(e); process.exit(1); });

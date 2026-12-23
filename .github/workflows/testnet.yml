@@ -1,12 +1,14 @@
-# Deploys to BNB testnet, or runs the relayer there for a while. Needs a repository secret named
-# RELAYER_PRIVATE_KEY: a throwaway key that holds only test BNB.
+# Runs Zelay on BNB testnet and Zcash testnet. Needs a repository secret named RELAYER_PRIVATE_KEY: a key that
+# holds only test BNB.
+#   order  makes one complete order, paid from a new shielded test wallet, and saves the transaction ids
+#   relay  keeps the light client up to date for a while, for people who try the website
 name: Testnet
 on:
   workflow_dispatch:
     inputs:
       action:
         type: choice
-        options: [deploy, relay]
+        options: [order, relay]
         required: true
       minutes:
         description: How long to relay
@@ -14,30 +16,70 @@ on:
 permissions:
   contents: write
 concurrency: testnet
+env:
+  BNB_RPC_URL: https://bsc-testnet-rpc.publicnode.com
+  DEVTOOL_COMMIT: 952200c305d68a05402a2ae5b5c628ee76e63194
 jobs:
-  run:
+  order:
+    if: inputs.action == 'order'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
-    env:
-      RELAYER_PRIVATE_KEY: ${{ secrets.RELAYER_PRIVATE_KEY }}
-      BNB_RPC_URL: https://bsc-testnet-rpc.publicnode.com
-      MINUTES: ${{ inputs.minutes }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci
-      - name: Deploy
-        if: inputs.action == 'deploy'
+      - uses: actions/cache@v4
+        id: devtool
+        with:
+          path: ~/bin/zcash-devtool
+          key: devtool-${{ env.DEVTOOL_COMMIT }}
+      - name: Build the Zcash wallet
+        if: steps.devtool.outputs.cache-hit != 'true'
         run: |
-          node relayer/src/deploy.ts 97 testnet deployments/testnet.json
+          cargo install --locked --git https://github.com/zcash/zcash-devtool --rev "$DEVTOOL_COMMIT" --root "$HOME"
+      - name: Fill the wallet with 0.1 test ZEC
+        run: |
+          tool="$HOME/bin/zcash-devtool"
+          wallet="$RUNNER_TEMP/wallet"
+          mkdir -p "$wallet"
+          "$tool" wallet -w "$wallet" init --name demo -i "$wallet/identity.txt" -n test
+          address=$("$tool" wallet -w "$wallet" list-addresses | sed -n 's/.*Default Address: //p')
+          npx --yes zcash-faucet@1.2.1 "$address"
+          for _ in $(seq 60); do
+            "$tool" wallet -w "$wallet" sync || true
+            balance=$("$tool" wallet -w "$wallet" balance --json || echo '{}')
+            echo "$balance"
+            spendable=$(jq '(.orchard_spendable // 0) + (.ironwood_spendable // 0) + (.sapling_spendable // 0)' <<< "$balance")
+            [ "$spendable" -ge 6000000 ] && exit 0
+            sleep 30
+          done
+          echo "The test ZEC did not arrive in time"
+          exit 1
+      - name: Make the order
+        env:
+          RELAYER_PRIVATE_KEY: ${{ secrets.RELAYER_PRIVATE_KEY }}
+        run: node tools/live-order.ts deployments/testnet.json deployments/testnet-order.json "$RUNNER_TEMP/wallet" "$HOME/bin/zcash-devtool"
+      - name: Save the result
+        if: always()
+        run: |
+          [ -d deployments ] || exit 0
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add deployments/testnet.json
-          git commit -m "Deploy to testnet"
-          git push
-      - name: Relay
-        if: inputs.action == 'relay'
+          git add deployments
+          git diff --cached --quiet || { git commit -m "Record a testnet run" && git push; }
+  relay:
+    if: inputs.action == 'relay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - env:
+          RELAYER_PRIVATE_KEY: ${{ secrets.RELAYER_PRIVATE_KEY }}
+          MINUTES: ${{ inputs.minutes }}
         run: |
           status=0
           timeout "${MINUTES}m" node relayer/src/relay.ts deployments/testnet.json || status=$?

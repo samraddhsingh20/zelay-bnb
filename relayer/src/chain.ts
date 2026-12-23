@@ -23,14 +23,16 @@ export function requireKey(): void {
   if (!process.env.RELAYER_PRIVATE_KEY) throw new Error('set RELAYER_PRIVATE_KEY');
 }
 
-export function clients(chainId: number) {
+export function clients(chainId: number, key = process.env.RELAYER_PRIVATE_KEY) {
   const chain = [bscTestnet, bsc, local].find((c) => c.id === chainId);
   if (!chain) throw new Error(`unsupported chain ${chainId}`);
   const transport = http(process.env.BNB_RPC_URL);
   // Commands that only read, such as `collect`, run without a key of their own.
-  const account = privateKeyToAccount((process.env.RELAYER_PRIVATE_KEY as Hex) ?? generatePrivateKey());
+  const secret = (key as Hex) || generatePrivateKey();
+  const account = privateKeyToAccount(secret);
   return {
     account,
+    secret,
     pub: createPublicClient({ chain, transport }),
     wallet: createWalletClient({ chain, transport, account }),
   };

@@ -101,7 +101,8 @@ node relayer/src/relay.ts deployments/testnet.json
 ```
 
 The relayer talks to Zcash nodes directly and needs outgoing connections on port 18233. The **Testnet** workflow
-does the same on GitHub.
+runs the relayer on GitHub. It can also
+make a complete order by itself (`tools/live-order.ts`), paid from the shielded balance of a new test wallet.
 
 Sellers make a Zcash key first, use its address in the offer, and collect later. Ordinary wallets cannot sign for
 order addresses.

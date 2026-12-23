@@ -21,7 +21,7 @@ const LOG_RANGE = 40_000n; // public RPC nodes cap how many blocks one log query
 export async function findCoins(c: Clients, d: Deployment, keyHash: Uint8Array, only?: bigint[]): Promise<Coin[]> {
   const market = { address: d.market, abi: zelayMarketAbi } as const;
   const coins: Coin[] = [];
-  const head = await c.pub.getBlockNumber();
+  const head = await c.pub.getBlockNumber({ cacheTime: 0 });
   for (let from = BigInt(d.deployBlock); from <= head; from += LOG_RANGE) {
     const to = from + LOG_RANGE - 1n < head ? from + LOG_RANGE - 1n : head;
     const logs = await c.pub.getContractEvents({
