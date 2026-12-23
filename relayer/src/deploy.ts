@@ -1,7 +1,7 @@
 /**
  * Deploys the light client and the market.
  *   node src/deploy.ts <bnbChainId> <zcashNetwork> <output.json>
- * The starting point is a recent Zcash block a few hours deep. It is read from a public peer by
+ * The starting point is a Zcash block about 40 blocks deep. It is read from a public peer by
  * following headers from a checkpoint that ships with the Zebra node, then written to the output file so
  * that anyone can compare it with a block explorer.
  */
@@ -23,7 +23,7 @@ export const PARAMS: Record<'mainnet' | 'testnet', Params> = {
   testnet: { powLimit: (1n << 251n) - 1n, window: 102, spacing: 25, minDifficultyGap: 450 },
 };
 const NU7 = { mainnet: 3_543_405, testnet: 4_465_026 };
-const DEPTH = 100; // blocks between the starting point and the current tip
+const DEPTH = 40; // blocks between the starting point and the current tip
 
 /** From zebra-chain/src/parameters/checkpoint/*.txt */
 const ANCHOR = {

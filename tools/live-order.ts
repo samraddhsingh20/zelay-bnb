@@ -3,7 +3,7 @@
  *   node tools/live-order.ts <deployment.json> <evidence.json> <wallet dir> <zcash-devtool binary>
  * It deploys the contracts if needed, posts an offer, reserves from a second BNB account, pays from the
  * shielded balance of a zcash-devtool wallet, relays until BNB Chain has paid the recipient, and collects the
- * ZEC as the seller. Every other key is derived from RELAYER_PRIVATE_KEY, which needs about 0.1 test BNB.
+ * ZEC as the seller. Every other key is derived from RELAYER_PRIVATE_KEY, which needs about 0.03 test BNB.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -18,8 +18,8 @@ import { findPeer, type Peer } from '../relayer/src/p2p.ts';
 import { settleOrders, syncHeaders } from '../relayer/src/relay.ts';
 
 const ZAT = 5_000_000n; // 0.05 ZEC, half of what the test faucets give
-const PRICE = parseEther('0.1');
-const BOND = parseEther('0.001');
+const PRICE = parseEther('0.02');
+const BOND = parseEther('0.0002');
 const CONFIRMATIONS = 10;
 const MAX_AGE = 3 * 3600; // following more headers than this costs more than a new deployment
 const PAID = 3; // ZelayMarket.Status
@@ -48,13 +48,13 @@ export async function runOrder(o: {
   const zecKeyHash = keyHashOf(zecKey);
   const evidence: Evidence = { headerChain: d.headerChain, market: d.market };
 
-  const fund = await seller.wallet.sendTransaction({ to: buyer.account.address, value: parseEther('0.005') });
+  const fund = await seller.wallet.sendTransaction({ to: buyer.account.address, value: parseEther('0.0006') });
   await seller.pub.waitForTransactionReceipt({ hash: fund });
 
   const amount = (ZAT * PRICE) / 100_000_000n;
   const offerId = await seller.pub.readContract({ ...market, functionName: 'offerCount' });
   evidence.offer = await send(
-    seller, 'createOffer', [zeroAddress, 0n, hex(zecKeyHash), PRICE, 1_000_000n, 20_000_000n, CONFIRMATIONS, BOND], amount * 2n,
+    seller, 'createOffer', [zeroAddress, 0n, hex(zecKeyHash), PRICE, 1_000_000n, 20_000_000n, CONFIRMATIONS, BOND], amount,
   );
   const orderId = await seller.pub.readContract({ ...market, functionName: 'orderCount' });
   const recipient = privateKeyToAccount(derive(`recipient ${orderId}`)).address; // has never been used
