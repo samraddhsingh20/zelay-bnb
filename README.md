@@ -66,18 +66,20 @@ testnet has little mining power, so testnet proofs show that the system works, n
 
 ## Costs
 
-Measured with Foundry; deployment estimated on BNB testnet.
+Measured on a local chain with the real 102-block difficulty window: `node tools/measure-gas.ts`.
 
 | Action | Gas |
 |---|---|
 | Deploy the light client | 7.1 million |
 | Deploy the market | 2.9 million |
-| One Zcash header, in a batch of 20 | 545,000 |
+| One Zcash header, in a batch of 20 | 413,000 |
+| One Zcash header on its own | 1.03 million |
 | Settle a payment | 195,000 |
 
-Zcash makes about 3,456 blocks a day, so following every header takes about 1.9 billion gas a day: 0.09 BNB at a
-gas price of 0.05 gwei. That is the main cost of running without a trusted party. Buyers can add a tip for
-whoever settles. The next step would be a zero-knowledge proof that covers many headers at once.
+Zcash makes about 3,456 blocks a day, so following every header takes about 1.4 billion gas a day: 0.07 BNB at a
+gas price of 0.05 gwei. The relayer sends headers in groups, because each transaction also has a fixed cost of
+about 640,000 gas. This is the main cost of running without a trusted party. Buyers can add a tip for whoever
+settles. The next step would be a zero-knowledge proof that covers many headers at once.
 
 ## Run it on your computer
 
@@ -117,7 +119,7 @@ node relayer/src/collect.ts deployments/testnet.json my.key <your Zcash address>
 ## Tests
 
 ```sh
-(cd contracts && forge test)      # 35 tests
+(cd contracts && forge test)      # 40 tests
 npm test                          # 13 tests, including the whole flow on local chains
 npm run typecheck
 ```

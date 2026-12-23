@@ -83,7 +83,9 @@ test('shielded ZEC becomes BNB at a fresh address, with nothing but public data'
 });
 
 test('the relayer catches up over many headers', async () => {
-  await node.mine(25);
+  await node.mine(4);
+  assert.equal(await syncHeaders(c, d, peer, 5), 0, 'too few to be worth a transaction');
+  await node.mine(21);
   assert.equal(await syncHeaders(c, d, peer), 25);
   assert.equal(await tipHeight(), 1029n);
 });

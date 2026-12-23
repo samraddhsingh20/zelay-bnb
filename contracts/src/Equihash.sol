@@ -58,60 +58,82 @@ library Equihash {
             mstore(add(inp, 132), 0)
             mstore(add(inp, 164), 0)
             calldatacopy(add(inp, 68), add(header.offset, 128), 12)
-            let blockWord := mload(add(inp, 68)) // le32(g) goes to bytes 12..15
             mstore(add(inp, 196), 0x9000000000000000000000000000000000000000000000000000000000000000) // t = 144
             mstore8(add(inp, 212), 1)
 
-            let sol := add(header.offset, 143)
-            let sp := stk
-            for { let j := 0 } lt(j, 512) { j := add(j, 1) } {
-                // 21-bit big endian index j
-                let bitpos := mul(j, 21)
-                let idx := and(shr(sub(235, and(bitpos, 7)), calldataload(add(sol, shr(3, bitpos)))), 0x1fffff)
+            /// Reads the index in the low 21 bits of `w`. Returns it with its 200-bit leaf hash, and a
+            /// nonzero `bad` if the index was seen before.
+            function leaf(w, inp_) -> idx, x, bad {
+                idx := and(w, 0x1fffff)
 
                 // distinctness
-                {
-                    let slot := add(tab, shl(5, and(idx, 2047)))
-                    let v := mload(slot)
-                    for {} v {} {
-                        if eq(v, add(idx, 1)) {
-                            ok := 0
-                            break
-                        }
-                        slot := add(tab, and(add(sub(slot, tab), 0x20), 0xffff))
-                        v := mload(slot)
+                let tab_ := add(inp_, 0x3a0)
+                let slot := add(tab_, shl(5, and(w, 2047)))
+                for { let v := mload(slot) } v { v := mload(slot) } {
+                    if eq(v, add(idx, 1)) {
+                        bad := 1
+                        break
                     }
-                    mstore(slot, add(idx, 1))
+                    slot := add(tab_, and(add(sub(slot, tab_), 0x20), 0xffff))
+                }
+                mstore(slot, add(idx, 1))
+
+                // le32(idx / 2) at bytes 12..15 of the block. The last of them is always zero.
+                mstore8(add(inp_, 80), shr(1, idx))
+                mstore8(add(inp_, 81), shr(9, idx))
+                mstore8(add(inp_, 82), shr(17, idx))
+                bad := or(bad, iszero(staticcall(gas(), 9, inp_, 213, add(inp_, 0xe0), 64)))
+                x := shr(56, mload(add(add(inp_, 0xe0), mul(25, and(w, 1)))))
+            }
+            /// Two leaves whose indices are the low 42 bits of `w`, merged.
+            function pair(w, inp_) -> first, x, bad {
+                let badL, badR, second, y
+                first, x, badL := leaf(shr(21, w), inp_)
+                second, y, badR := leaf(w, inp_)
+                x := xor(x, y)
+                bad := or(or(badL, badR), or(gt(first, second), shr(180, x)))
+            }
+
+            let sol := add(header.offset, 143)
+            let sp := stk
+            let bad := iszero(ok)
+            // 8 indices fill exactly 21 bytes. Their 7 merges are unrolled, the 63 above them are not.
+            for { let j := 1 } lt(j, 65) { j := add(j, 1) } {
+                let w := shr(88, calldataload(sol))
+                sol := add(sol, 21)
+
+                let first, x, b := pair(shr(126, w), inp)
+                bad := or(bad, b)
+                {
+                    let second, y, c := pair(shr(84, w), inp)
+                    x := xor(x, y)
+                    bad := or(or(bad, c), or(gt(first, second), shr(160, x)))
+                }
+                {
+                    let third, z, d := pair(shr(42, w), inp)
+                    let fourth, y, e := pair(w, inp)
+                    z := xor(z, y)
+                    x := xor(x, z)
+                    bad := or(or(bad, or(d, e)), or(or(gt(third, fourth), shr(160, z)), or(gt(first, third), shr(140, x))))
                 }
 
-                // leaf hash
-                let g := shr(1, idx)
-                // le32(g), g < 2^20
-                let le := or(or(shl(24, and(g, 0xff)), shl(8, and(g, 0xff00))), shr(8, and(g, 0xff0000)))
-                mstore(add(inp, 68), or(blockWord, shl(128, le)))
-                if iszero(staticcall(gas(), 9, inp, 213, out, 64)) { ok := 0 }
-                let x := shr(56, mload(add(out, mul(25, and(idx, 1)))))
-
                 // merge with completed siblings
-                let first := idx
-                let t := add(j, 1)
-                let keep := 180 // bits that may still be non-zero after this merge
-                for {} iszero(and(t, 1)) { t := shr(1, t) } {
+                let keep := 120 // bits that may still be non-zero after this merge
+                for { let t := j } iszero(and(t, 1)) { t := shr(1, t) } {
                     sp := sub(sp, 0x40)
-                    let lfirst := mload(add(sp, 0x20))
-                    if iszero(lt(lfirst, first)) { ok := 0 }
-                    first := lfirst
+                    let left := mload(add(sp, 0x20))
                     x := xor(x, mload(sp))
-                    if shr(keep, x) { ok := 0 }
+                    bad := or(bad, or(gt(left, first), shr(keep, x)))
+                    first := left
                     keep := sub(keep, 20)
                 }
                 mstore(sp, x)
                 mstore(add(sp, 0x20), first)
                 sp := add(sp, 0x40)
-                if iszero(ok) { break }
+                if bad { break }
             }
             // the root XOR must vanish completely
-            if mload(stk) { ok := 0 }
+            ok := iszero(or(bad, mload(stk)))
         }
     }
 }

@@ -9,6 +9,8 @@ import { bytes, clients, hex, loadDeployment, proofArgs, requireKey, type Client
 import { findPeer, type Peer } from './p2p.ts';
 
 const BATCH = 20; // headers per transaction, well under BNB Chain's gas cap per transaction
+// Each transaction has a fixed cost of about 640,000 gas, so waiting for several headers saves most of it.
+const ACTIVE_WAIT = 5; // headers to wait for while an order is open, about two minutes
 const POLL_MS = 15_000;
 const PAY_WINDOW = 2 * 3600;
 const RELEASE_AFTER = 4 * 3600;
@@ -37,12 +39,13 @@ export async function locator(c: Clients, d: Deployment): Promise<Uint8Array[]> 
   return hashes.map(bytes);
 }
 
-export async function syncHeaders(c: Clients, d: Deployment, peer: Peer): Promise<number> {
+/** Submits new headers, unless there are fewer than `min`. */
+export async function syncHeaders(c: Clients, d: Deployment, peer: Peer, min = 1): Promise<number> {
   let total = 0;
   let from = await locator(c, d);
   for (;;) {
     const headers = await peer.headers(from);
-    if (headers.length === 0) return total;
+    if (headers.length === 0 || (total === 0 && headers.length < min)) return total;
     for (let i = 0; i < headers.length; i += BATCH) {
       const batch = headers.slice(i, i + BATCH);
       await send(c, `submitted ${batch.length} headers`, () =>
@@ -70,13 +73,15 @@ async function attempt(label: string, step: () => Promise<void>): Promise<boolea
 /** Blocks already searched, so each one is downloaded once per run. */
 const cache = new Map<string, Block>();
 
-export async function settleOrders(c: Clients, d: Deployment, peer: Peer): Promise<number> {
+interface OpenOrder { id: bigint; since: number; scriptHash: Uint8Array; confirmations: number }
+
+/** Orders of the last day that can still be settled, newest first. Releases the expired ones. */
+export async function openOrders(c: Clients, d: Deployment): Promise<OpenOrder[]> {
   const market = { address: d.market, abi: zelayMarketAbi } as const;
-  const chain = { address: d.headerChain, abi: zcashHeaderChainAbi } as const;
   const now = Number((await c.pub.getBlock()).timestamp);
   const count = await c.pub.readContract({ ...market, functionName: 'orderCount' });
 
-  const open: { id: bigint; since: number; scriptHash: Uint8Array; confirmations: number }[] = [];
+  const open: OpenOrder[] = [];
   for (let id = count - 1n; id >= 0n; id--) {
     const o = await c.pub.readContract({ ...market, functionName: 'orders', args: [id] });
     const since = o.payBy - PAY_WINDOW;
@@ -89,6 +94,13 @@ export async function settleOrders(c: Clients, d: Deployment, peer: Peer): Promi
         c.pub.simulateContract({ account: c.account, ...market, functionName: 'release', args: [id] })));
     }
   }
+  return open;
+}
+
+export async function settleOrders(c: Clients, d: Deployment, peer: Peer, orders?: OpenOrder[]): Promise<number> {
+  const market = { address: d.market, abi: zelayMarketAbi } as const;
+  const chain = { address: d.headerChain, abi: zcashHeaderChainAbi } as const;
+  const open = orders ?? (await openOrders(c, d));
   if (open.length === 0) return 0;
 
   let settled = 0;
@@ -135,8 +147,9 @@ async function main(): Promise<void> {
       peer = await findPeer(d.zcashNetwork);
       log(`connected to Zcash peer ${peer.name} at height ${peer.startHeight}`);
       do {
-        await syncHeaders(c, d, peer);
-        await settleOrders(c, d, peer);
+        const orders = await openOrders(c, d);
+        await syncHeaders(c, d, peer, flag === '--once' ? 1 : orders.length > 0 ? ACTIVE_WAIT : BATCH);
+        await settleOrders(c, d, peer, orders);
         if (flag !== '--once') await new Promise((r) => setTimeout(r, POLL_MS));
       } while (flag !== '--once');
       return;
