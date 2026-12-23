@@ -112,3 +112,18 @@ test('the seller collects the ZEC, and nobody else can', async () => {
   assert.throws(() => node.accept(collect(coins, SELLER, keyHashOf(SELLER), branch).raw), /spent/);
   assert.equal(txid.length, 32);
 });
+
+test('an order that cannot be paid does not hold up the others', async () => {
+  const recipient = privateKeyToAccount(generatePrivateKey()).address;
+  const first = await c.pub.readContract({ address: d.market, abi: zelayMarketAbi, functionName: 'orderCount' });
+  await write('reserve', [0n, 50_000_000n, recipient, 0n]);
+  await write('reserve', [0n, 50_000_000n, d.headerChain, 0n]); // this contract refuses BNB, and newer orders go first
+  for (const id of [first, first + 1n]) {
+    const o = await c.pub.readContract({ address: d.market, abi: zelayMarketAbi, functionName: 'orders', args: [id] });
+    node.pay(bytes(o.scriptHash), 50_000_000n);
+  }
+  await node.mine(4);
+  await syncHeaders(c, d, peer);
+  assert.equal(await settleOrders(c, d, peer), 1);
+  assert.equal(await c.pub.getBalance({ address: recipient }), parseEther('0.25'));
+});

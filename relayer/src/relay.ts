@@ -56,6 +56,17 @@ export async function syncHeaders(c: Clients, d: Deployment, peer: Peer): Promis
   }
 }
 
+/** One order that cannot go through, such as one whose recipient refuses BNB, must not stop the rest. */
+async function attempt(label: string, step: () => Promise<void>): Promise<boolean> {
+  try {
+    await step();
+    return true;
+  } catch (e) {
+    log(`${label} failed:`, (e as Error).message.split('\n')[0]);
+    return false;
+  }
+}
+
 /** Blocks already searched, so each one is downloaded once per run. */
 const cache = new Map<string, Block>();
 
@@ -74,8 +85,8 @@ export async function settleOrders(c: Clients, d: Deployment, peer: Peer): Promi
     const offer = await c.pub.readContract({ ...market, functionName: 'offers', args: [o.offerId] });
     open.push({ id, since, scriptHash: bytes(o.scriptHash), confirmations: offer.confirmations });
     if (o.status === 1 && now > o.payBy + RELEASE_AFTER + 60) {
-      await send(c, `released order ${id}`, () =>
-        c.pub.simulateContract({ account: c.account, ...market, functionName: 'release', args: [id] }));
+      await attempt(`release of order ${id}`, () => send(c, `released order ${id}`, () =>
+        c.pub.simulateContract({ account: c.account, ...market, functionName: 'release', args: [id] })));
     }
   }
   if (open.length === 0) return 0;
@@ -99,11 +110,11 @@ export async function settleOrders(c: Clients, d: Deployment, peer: Peer): Promi
             ...market, functionName: 'usedTx', args: [o.id, hex(block.txs[i]!.txid)],
           });
           if (used) continue;
-          await send(c, `settled order ${o.id}`, () =>
+          const done = await attempt(`settlement of order ${o.id}`, () => send(c, `settled order ${o.id}`, () =>
             c.pub.simulateContract({
               account: c.account, ...market, functionName: 'settle', args: [o.id, proofArgs(buildProof(block, i))],
-            }));
-          settled++;
+            })));
+          if (done) settled++;
         }
       }
     }
