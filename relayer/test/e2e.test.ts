@@ -144,3 +144,29 @@ test('an unpaid reservation does not make the relayer read the same blocks again
   const orders = Number(await c.pub.readContract({ address: d.market, abi: zelayMarketAbi, functionName: 'orderCount' }));
   assert.ok(reads < 10 + 3 * orders, `${reads} reads`);
 });
+
+test('a payment in a block that Zcash drops counts only once it is mined again', async () => {
+  const recipient = privateKeyToAccount(generatePrivateKey()).address;
+  const id = await c.pub.readContract({ address: d.market, abi: zelayMarketAbi, functionName: 'orderCount' });
+  await write('reserve', [0n, 50_000_000n, recipient, 0n]);
+  const { scriptHash } = await c.pub.readContract({ address: d.market, abi: zelayMarketAbi, functionName: 'orders', args: [id] });
+
+  const before = await tipHeight();
+  node.pay(bytes(scriptHash), 50_000_000n);
+  await node.mine(2);
+  await syncHeaders(c, d, peer);
+  assert.equal(await settleOrders(c, d, peer), 0, 'two confirmations are not enough');
+
+  node.dropBlocks(2);
+  await node.mine(4); // longer, and without the payment
+  assert.equal(await syncHeaders(c, d, peer), 4);
+  assert.equal(await tipHeight(), before + 4n);
+  assert.equal(await settleOrders(c, d, peer), 0, 'the payment is no longer in the chain');
+  assert.equal(await c.pub.getBalance({ address: recipient }), 0n);
+
+  node.pay(bytes(scriptHash), 50_000_000n);
+  await node.mine(3);
+  await syncHeaders(c, d, peer);
+  assert.equal(await settleOrders(c, d, peer), 1);
+  assert.equal(await c.pub.getBalance({ address: recipient }), parseEther('0.25'));
+});

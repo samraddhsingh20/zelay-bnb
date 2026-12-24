@@ -77,6 +77,12 @@ export class DevnetNode {
     return run;
   }
 
+  /** Forgets the newest blocks, as a node does when it learns of a chain with more work. Their payments are lost. */
+  dropBlocks(count: number): void {
+    this.chain.blocks.splice(-count);
+    this.chain.links.splice(-count);
+  }
+
   async listen(p2pPort = NETWORKS.devnet.port, httpPort?: number): Promise<number> {
     const { magic } = NETWORKS.devnet;
     const tcp = createTcp((socket) => {

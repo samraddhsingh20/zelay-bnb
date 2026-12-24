@@ -143,7 +143,7 @@ node relayer/src/collect.ts deployments/testnet.json my.key <your Zcash address>
 
 ```sh
 (cd contracts && forge test)      # 49 tests
-npm test                          # 19 tests, including the whole flow on local chains
+npm test                          # 20 tests, including the whole flow on local chains
 npm run typecheck
 ```
 
