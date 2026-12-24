@@ -154,6 +154,10 @@ proofs, and tampered headers. The seller's transactions are checked with the Zca
 One test takes thousands of random steps as sellers, buyers and relayers, and checks after each one that the
 market holds exactly what it owes.
 
+The Noir Wallet button goes through NoirWallet's own adapter and was tested with a simulated wallet, not yet with the
+real extension. The payment on the public test networks came from
+[zcash-devtool](https://github.com/zcash/zcash-devtool), a command-line wallet.
+
 `npm audit` warns about packages that the Noir Wallet adapter installs. The web app imports only the adapter's
 Noir Wallet module, so those packages are not in the built site.
 
